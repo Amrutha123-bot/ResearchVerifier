@@ -1,0 +1,434 @@
+<title>Research Verifier Sprint</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: header with overall progress, phase filter chips, then a grid of day cards. Each phase owns one hue. */
+:root{
+  --bg:#f4f5fb; --surface:#ffffff; --ink:#161a2b; --muted:#5a6079; --line:#dde0ee;
+  --violet:#6a46de; --blue:#1d6ee0; --teal:#08857a; --orange:#d45d08; --pink:#c92c7a; --amber:#a56800; --green:#2b8a3b;
+  --on-band:#ffffff;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-display:'Space Grotesk','Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1120; --surface:#181c30; --ink:#eceefb; --muted:#9ba2c0; --line:#2a2f4a;
+    --violet:#a78bff; --blue:#62a6ff; --teal:#3fd3c2; --orange:#ff9d52; --pink:#ff74b3; --amber:#ffc750; --green:#6edc80;
+    --on-band:#10121c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1120; --surface:#181c30; --ink:#eceefb; --muted:#9ba2c0; --line:#2a2f4a;
+  --violet:#a78bff; --blue:#62a6ff; --teal:#3fd3c2; --orange:#ff9d52; --pink:#ff74b3; --amber:#ffc750; --green:#6edc80;
+  --on-band:#10121c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:15px; line-height:1.5;
+  padding-block:28px 48px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap{max-width:1120px; margin:0 auto; display:flex; flex-direction:column; gap:24px}
+header{display:flex; flex-direction:column; gap:14px}
+.eyebrow{font-size:12px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); font-weight:600}
+h1{font-family:var(--font-display); font-size:clamp(28px,5vw,42px); line-height:1.1; margin:0; text-wrap:balance; font-weight:700}
+.sub{color:var(--muted); max-width:62ch; margin:0}
+.overall{display:flex; flex-direction:column; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px}
+.overall-top{display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap}
+.overall-top strong{font-family:var(--font-display); font-size:22px; font-variant-numeric:tabular-nums}
+.overall-top span{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums}
+.track{height:10px; border-radius:99px; background:color-mix(in srgb, var(--ink) 9%, var(--surface)); overflow:hidden; display:flex}
+.fill{height:100%; background:linear-gradient(90deg,var(--violet),var(--blue),var(--teal),var(--green)); width:0; transition:width .25s}
+.toolbar{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.chip{
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer; border-radius:99px; padding:6px 12px;
+  border:1.5px solid var(--pc, var(--line)); background:transparent; color:var(--ink);
+  display:inline-flex; align-items:center; gap:7px;
+}
+.chip i{width:9px; height:9px; border-radius:50%; background:var(--pc, var(--muted)); display:inline-block}
+.chip[aria-pressed="true"]{background:var(--pc, var(--ink)); color:var(--on-band)}
+.chip[aria-pressed="true"] i{background:var(--on-band)}
+.chip:focus-visible, .reset:focus-visible, input:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+.reset{
+  margin-left:auto; font:inherit; font-size:13px; cursor:pointer; background:transparent; color:var(--muted);
+  border:1px solid var(--line); border-radius:8px; padding:6px 12px;
+}
+.grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap:16px; align-items:start}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; min-width:0}
+.band{background:var(--pc); color:var(--on-band); padding:12px 16px; display:flex; justify-content:space-between; gap:12px; align-items:flex-start}
+.band h2{font-family:var(--font-display); font-size:20px; margin:0; line-height:1.15}
+.band .when{font-size:12.5px; opacity:.92; margin-top:2px}
+.band .phase{font-size:11px; letter-spacing:.08em; text-transform:uppercase; font-weight:600; opacity:.92}
+.count{font-variant-numeric:tabular-nums; font-weight:600; font-size:13px; border:1.5px solid currentColor; border-radius:99px; padding:2px 10px; white-space:nowrap}
+.today{display:inline-block; margin-left:6px; font-size:11px; font-weight:700; border-radius:4px; padding:1px 6px; background:var(--on-band); color:var(--pc)}
+.mini{height:4px; background:color-mix(in srgb, var(--pc) 18%, var(--surface))}
+.mini div{height:100%; background:var(--pc); width:0; transition:width .2s}
+.body{padding:14px 16px 16px; display:flex; flex-direction:column; gap:14px}
+.group h3{margin:0 0 6px; font-size:11.5px; letter-spacing:.09em; text-transform:uppercase; color:var(--muted); font-weight:600; display:flex; align-items:center; gap:7px}
+.group h3 i{width:8px; height:8px; border-radius:2px; background:var(--pc); display:inline-block}
+.task{display:flex; gap:10px; align-items:flex-start; padding:5px 0; cursor:pointer; min-width:0}
+.task input{width:18px; height:18px; margin:2px 0 0; flex:none; accent-color:var(--pc); cursor:pointer}
+.task span{min-width:0; overflow-wrap:anywhere}
+.task input:checked + span{color:var(--muted); text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--muted) 60%, transparent)}
+.target{background:color-mix(in srgb, var(--pc) 11%, var(--surface)); border-radius:8px; padding:8px 10px}
+.target h3{color:var(--ink)}
+.habits{border-top:1px dashed var(--line); padding-top:10px}
+.notes{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:16px}
+.note{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:16px; min-width:0}
+.note h2{font-family:var(--font-display); font-size:18px; margin:0 0 8px}
+.note ul{margin:0; padding-left:20px; display:flex; flex-direction:column; gap:6px}
+.note li{overflow-wrap:anywhere}
+.res ul{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px}
+.res a, .note a{color:var(--ink); text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:3px; overflow-wrap:anywhere}
+.res a{text-decoration-color:var(--pc)}
+.note a{text-decoration-color:var(--muted)}
+.res a:hover, .note a:hover{text-decoration-color:var(--ink)}
+.res a:focus-visible, .note a:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+.hide{display:none}
+@media (prefers-reduced-motion: reduce){ .fill,.mini div{transition:none} }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">15-day build plan · Research Verifier</div>
+    <h1>Research Verifier Sprint</h1>
+    <p class="sub">Build a multimodal claim-checking assistant with LangGraph, Qdrant, Tavily, FastAPI, RabbitMQ, Redis, Kafka, RAGAS and an MCP server. Tick tasks as you finish them. Progress saves in this browser.</p>
+    <div class="overall">
+      <div class="overall-top"><strong id="pct">0%</strong><span id="tally">0 of 0 tasks</span></div>
+      <div class="track" role="progressbar" aria-label="Overall progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar"><div class="fill" id="fill"></div></div>
+    </div>
+    <div class="toolbar" id="toolbar"></div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <section class="notes">
+    <div class="note">
+      <h2>If you fall behind, drop in this order</h2>
+      <ul>
+        <li>Kafka first. Keep one topic and one consumer, or skip it for now.</li>
+        <li>Vision input second. Text claims are enough for the demo.</li>
+        <li>Deployment last. A clean one-command local setup still counts.</li>
+        <li>Never drop the RAGAS evaluation, the RabbitMQ worker, the chaos test or the MCP server.</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h2>Rules for the whole sprint</h2>
+      <ul>
+        <li>Add a tool only after you have felt the problem it solves.</li>
+        <li>Write only numbers you measured. Never invent a metric for the resume.</li>
+        <li>Do not accept code you cannot explain. Teach it back in LEARNINGS.md.</li>
+        <li>Check each free tier's current limits before you depend on it.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  var PHASES = {
+    design:  {name:'Design',            color:'var(--violet)'},
+    base:    {name:'Foundations',       color:'var(--blue)'},
+    agent:   {name:'Agent core',        color:'var(--teal)'},
+    dist:    {name:'Distributed',       color:'var(--orange)'},
+    events:  {name:'Events and eval',   color:'var(--pink)'},
+    mcp:     {name:'MCP and vision',    color:'var(--amber)'},
+    ship:    {name:'Ship',              color:'var(--green)'}
+  };
+
+  var DAYS = [
+    {p:'design', title:'Design the system',
+     learn:['User stories and database-independent data modeling','How to read and draw an architecture diagram'],
+     build:['Create the repo with docs/, services/, infra/, CLAUDE.md and LEARNINGS.md','Write docs/design.md: goal, users, user stories, data model, API list','Draw the architecture diagram in Excalidraw or Mermaid','Sketch 3 wireframes: submit, result, history','Write the first 10 claims in golden_set.csv with a label and a source each','Install Docker and run hello-world','Install Ollama, pull a 3B model and note its VRAM use'],
+     target:'You can explain the whole system on one page.'},
+    {p:'base', title:'Docker, Ollama and n8n',
+     learn:['Docker: image, container, volume, network','n8n basics and how workflows call HTTP and LLM nodes','Prompt writing: system prompts, output format, few-shot examples'],
+     build:['Write docker-compose.yml with Ollama and n8n','Self-host n8n and open it in the browser','Build one n8n workflow that sends a claim to the local LLM','Write the verdict system prompt and test it on 5 claims'],
+     target:'A message goes in, an LLM answer comes out, and one command starts everything.'},
+    {p:'base', title:'FastAPI gateway and model choice',
+     learn:['FastAPI: routers, Pydantic models, async, dependency injection'],
+     build:['Build the gateway with /health and /claims stubs plus tests','Write a Dockerfile for the gateway and add it to Compose','Compare two 3B text models on 10 claims for quality, speed and VRAM','Test a small vision model on one screenshot and check it fits 4 GB','Grow golden_set.csv to 20 claims'],
+     target:'The gateway runs in a container and n8n can call it.'},
+    {p:'agent', title:'Embeddings and the vector DB',
+     learn:['Embeddings, chunking and similarity search','Hugging Face sentence-transformers (bge-small)'],
+     build:['Add Qdrant to Compose','Write the ingestion script: parse PDF, chunk, embed, upsert','Write the search_docs function with tests','Grow golden_set.csv to 30 claims'],
+     target:'search_docs returns the right chunk for 5 test questions.'},
+    {p:'agent', title:'LangGraph and tool calling',
+     learn:['Function and tool calling with Ollama','LangGraph: state, nodes, edges, conditional routing'],
+     build:['Create a Tavily account and write the web_search tool','Build the graph: route, retrieve, verify, answer','Return the verdict with cited evidence','Run it on 10 test claims and read every failure'],
+     target:'A cited verdict on 10 test claims.'},
+    {p:'agent', title:'Retrieval quality and baseline',
+     learn:['BM25 versus dense search, hybrid search and rerankers','Structured outputs with Pydantic'],
+     build:['Add hybrid retrieval and a CPU reranker','Add a confidence threshold that falls back from docs to web','Make the verdict a validated structured output','Finish golden_set.csv at 40 claims','Run the baseline and save accuracy in docs/results.md'],
+     target:'Baseline accuracy is recorded on the 40-claim golden set.'},
+    {p:'dist', title:'Redis cache and rate limits',
+     learn:['Redis: strings, TTL, hashes, rate limiting','Why caching changes latency and cost'],
+     build:['Add Redis to Compose','Cache verdicts and Tavily results with a TTL','Add a per-client rate limiter','Store job status in Redis','Measure p50 and p95 latency with and without the cache','Buffer time: fix bugs, write tests, commit'],
+     target:'Cache hit rate and latency numbers are written down.'},
+    {p:'dist', title:'RabbitMQ workers',
+     learn:['RabbitMQ: queues, acks, retries, dead-letter queues','At-least-once delivery and idempotency'],
+     build:['Add RabbitMQ to Compose','Move ingestion into an ingest-worker service','Have POST /claims publish a job and return a job id','Make agent-service consume claim.verify jobs','Make every handler idempotent, keyed by id'],
+     target:'Uploading a large PDF no longer blocks the API.'},
+    {p:'dist', title:'Break it on purpose',
+     learn:['Failure modes: retries, poison messages, timeouts, backpressure'],
+     build:['Kill the worker mid-job and show the job is redelivered','Prove nothing is processed twice','Route poison messages to a dead-letter queue with backoff','Handle Tavily rate limits by returning "limited evidence"','Add a model timeout that marks the claim failed','Write the chaos test up in docs/'],
+     target:'You can kill a service and lose nothing.'},
+    {p:'events', title:'Kafka events',
+     learn:['Kafka: topics, partitions, consumer groups, offsets (KRaft mode)','Kafka versus RabbitMQ in your own words'],
+     build:['Add Kafka to Compose with a small heap','Produce claim.submitted, verdict.issued and feedback.given','Write a consumer that logs the events','Replay the log from an earlier offset'],
+     target:'Events show up in the consumer and replay from an offset.'},
+    {p:'events', title:'RAGAS evaluation',
+     learn:['RAGAS metrics: faithfulness, answer relevancy, context precision and recall'],
+     build:['Choose a judge model: Colab or a free-tier API','Build eval-worker: Kafka event, RabbitMQ job, RAGAS, stored EvalScore','Run evaluation on all 40 golden claims','Add the GET /metrics endpoint'],
+     target:'Faithfulness and context precision numbers exist for your system.'},
+    {p:'mcp', title:'MCP server',
+     learn:['Model Context Protocol: tools, resources, transports','Python MCP SDK basics'],
+     build:['Expose search_docs, web_search and verify_claim as MCP tools','Require human approval for any write or delete tool','Connect it to Claude Code and call each tool','Record the integration pass rate in docs/'],
+     target:'Claude Code can call your tools, and writes need approval.'},
+    {p:'mcp', title:'Vision, n8n and real users',
+     learn:['Multimodal prompting with a small vision model'],
+     build:['Add screenshot input: image to claim text to verdict','Build an n8n intake workflow (Telegram or email) that calls the gateway','Fill the ablation table: dense, hybrid, plus rerank, plus Tavily fallback','Ask 10 real people to try it and log their feedback through Kafka'],
+     target:'Screenshot claims work and the ablation table is complete.'},
+    {p:'ship', title:'Load test, CI and deploy',
+     learn:['Locust load testing','GitHub Actions for lint, test and Docker build'],
+     build:['Run Locust and record p95 latency at N concurrent users','Add a GitHub Actions workflow for lint, tests and image build','Build the 3-screen UI: submit, result, history','Deploy a public demo (Hugging Face Space or a small server) within free limits'],
+     target:'A stranger can open the demo or run it with one command.'},
+    {p:'ship', title:'Write-up and resume',
+     learn:['How to explain each design choice out loud'],
+     build:['Write the README with the diagram, results table and known limits','Write a 1-page engineering report with the ablation table and what failed','Record a 2-minute demo video','Update the resume with real measured numbers only','Practice the project walkthrough out loud, including Kafka versus RabbitMQ'],
+     target:'Live demo, GitHub repo and resume bullets are all ready.'}
+  ];
+
+  /* Resources per day, same order as DAYS. Official docs first. Links were written from memory, so search the tool name plus "docs" if one has moved. */
+  var RES = [
+    [['Docker: Get started','https://docs.docker.com/get-started/'],['Ollama: download and model library','https://ollama.com/library'],['Excalidraw for the architecture diagram','https://excalidraw.com'],['Mermaid diagrams','https://mermaid.js.org/intro/'],['Claude Code overview','https://docs.claude.com/en/docs/claude-code/overview'],['NeetCode roadmap for DSA','https://neetcode.io/roadmap']],
+    [['Docker Compose docs','https://docs.docker.com/compose/'],['n8n: self-host with Docker','https://docs.n8n.io/hosting/installation/docker/'],['n8n docs home','https://docs.n8n.io/'],['Ollama on GitHub (API and usage)','https://github.com/ollama/ollama'],['Prompt engineering guide','https://docs.claude.com/en/docs/build-with-claude/prompt-engineering/overview']],
+    [['FastAPI tutorial','https://fastapi.tiangolo.com/tutorial/'],['Pydantic docs','https://docs.pydantic.dev/latest/'],['pytest docs','https://docs.pytest.org/'],['Ollama model library','https://ollama.com/library']],
+    [['sentence-transformers docs','https://www.sbert.net/'],['bge-small embedding model','https://huggingface.co/BAAI/bge-small-en-v1.5'],['Qdrant quickstart','https://qdrant.tech/documentation/quickstart/'],['Hugging Face learn (free courses)','https://huggingface.co/learn']],
+    [['Ollama blog: tool calling','https://ollama.com/blog/tool-support'],['LangGraph docs','https://langchain-ai.github.io/langgraph/'],['Tavily docs','https://docs.tavily.com/']],
+    [['bge-reranker model','https://huggingface.co/BAAI/bge-reranker-base'],['rank_bm25 (BM25 in Python)','https://github.com/dorianbrown/rank_bm25'],['Qdrant documentation','https://qdrant.tech/documentation/'],['Pydantic docs (structured outputs)','https://docs.pydantic.dev/latest/']],
+    [['Redis University (free courses)','https://university.redis.io/'],['Redis docs','https://redis.io/docs/'],['redis-py client docs','https://redis.readthedocs.io/en/stable/']],
+    [['RabbitMQ tutorials (start with work queues)','https://www.rabbitmq.com/tutorials'],['pika (Python client) docs','https://pika.readthedocs.io/'],['RabbitMQ reliability guide','https://www.rabbitmq.com/docs/reliability']],
+    [['RabbitMQ dead letter exchanges','https://www.rabbitmq.com/docs/dlx'],['RabbitMQ reliability guide','https://www.rabbitmq.com/docs/reliability'],['tenacity (retry with backoff)','https://tenacity.readthedocs.io/'],['Designing Data-Intensive Applications (book)','https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/']],
+    [['Kafka quickstart','https://kafka.apache.org/quickstart'],['Kafka documentation','https://kafka.apache.org/documentation/'],['Confluent free Kafka courses','https://developer.confluent.io/courses/'],['confluent-kafka-python client','https://github.com/confluentinc/confluent-kafka-python']],
+    [['RAGAS docs','https://docs.ragas.io/'],['Google Colab (free notebooks)','https://colab.research.google.com'],['Hamel Husain on LLM evals','https://hamel.dev/'],['Eugene Yan on LLM systems','https://eugeneyan.com/']],
+    [['Model Context Protocol home','https://modelcontextprotocol.io/'],['MCP Python SDK','https://github.com/modelcontextprotocol/python-sdk'],['Claude Code and MCP','https://docs.claude.com/en/docs/claude-code/mcp']],
+    [['Ollama model library (filter for vision models)','https://ollama.com/library'],['n8n AI and agents docs','https://docs.n8n.io/advanced-ai/'],['n8n integrations (Telegram, email)','https://docs.n8n.io/integrations/']],
+    [['Locust docs','https://docs.locust.io/'],['GitHub Actions docs','https://docs.github.com/en/actions'],['Docker build in GitHub Actions','https://docs.docker.com/build/ci/github-actions/'],['Hugging Face Spaces docs','https://huggingface.co/docs/hub/spaces']],
+    [['About READMEs (GitHub)','https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes'],['Mermaid diagrams for the README','https://mermaid.js.org/intro/'],['Eugene Yan (examples of good write-ups)','https://eugeneyan.com/']]
+  ];
+
+  var LIB = [
+    {t:'Keep open all sprint', l:[['Claude Code overview','https://docs.claude.com/en/docs/claude-code/overview'],['Ollama library','https://ollama.com/library'],['Docker docs','https://docs.docker.com/'],['FastAPI docs','https://fastapi.tiangolo.com/']]},
+    {t:'DSA, 2 problems a day', l:[['NeetCode roadmap','https://neetcode.io/roadmap'],['LeetCode','https://leetcode.com/problemset/']]},
+    {t:'Free LLM access for the project', l:[['Groq API docs','https://console.groq.com/docs'],['Gemini API docs','https://ai.google.dev/gemini-api/docs'],['Ollama on GitHub','https://github.com/ollama/ollama'],['Google Colab','https://colab.research.google.com']]},
+    {t:'Learn the ideas behind the tools', l:[['Designing Data-Intensive Applications','https://www.oreilly.com/library/view/designing-data-intensive-applications/9781491903063/'],['Hugging Face learn','https://huggingface.co/learn'],['Hamel Husain on evals','https://hamel.dev/'],['Eugene Yan on LLM systems','https://eugeneyan.com/'],['NotebookLM (ask questions about docs you upload)','https://notebooklm.google']]}
+  ];
+
+  function buildLibrary(){
+    var wrap = document.querySelector('.wrap');
+    var notes = document.querySelector('.notes');
+    var sec = el('section', 'notes');
+    LIB.forEach(function(g){
+      var box = el('div', 'note');
+      box.appendChild(el('h2', '', g.t));
+      var ul = el('ul');
+      g.l.forEach(function(r){
+        var li = el('li');
+        var a = document.createElement('a');
+        a.href = r[1]; a.target = '_blank'; a.rel = 'noopener';
+        a.textContent = r[0];
+        li.appendChild(a);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+      sec.appendChild(box);
+    });
+    wrap.insertBefore(sec, notes);
+  }
+
+  var KEY = 'research-verifier-sprint-v1';
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+
+  var grid = document.getElementById('grid');
+  var toolbar = document.getElementById('toolbar');
+  var cards = [];
+  var activePhase = 'all';
+
+  function el(tag, cls, text){
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function dayDate(n){
+    return new Date(2026, 11, 8 + n);
+  }
+  function fmt(d){
+    try { return d.toLocaleDateString('en-GB', {weekday:'short', day:'numeric', month:'short'}); }
+    catch (e) { return ''; }
+  }
+  function sameDay(a, b){
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function taskRow(id, text){
+    var label = el('label', 'task');
+    var box = document.createElement('input');
+    box.type = 'checkbox';
+    box.id = 't-' + id;
+    box.checked = !!state[id];
+    box.addEventListener('change', function(){
+      if (box.checked) state[id] = 1; else delete state[id];
+      save();
+      refresh();
+    });
+    label.appendChild(box);
+    label.appendChild(el('span', '', text));
+    return label;
+  }
+
+  function group(title, items, idPrefix, cls){
+    var g = el('div', 'group' + (cls ? ' ' + cls : ''));
+    var h = el('h3');
+    h.appendChild(document.createElement('i'));
+    h.appendChild(document.createTextNode(title));
+    g.appendChild(h);
+    items.forEach(function(t, i){ g.appendChild(taskRow(idPrefix + '-' + i, t)); });
+    return g;
+  }
+
+  function build(){
+    grid.textContent = '';
+    cards = [];
+    var now = new Date();
+    DAYS.forEach(function(d, idx){
+      var n = idx + 1;
+      var ph = PHASES[d.p];
+      var card = el('section', 'card');
+      card.style.setProperty('--pc', ph.color);
+      card.setAttribute('data-phase', d.p);
+
+      var band = el('div', 'band');
+      var left = el('div');
+      left.appendChild(el('div', 'phase', ph.name));
+      var h = el('h2', '', 'Day ' + n + '. ' + d.title);
+      left.appendChild(h);
+      var when = el('div', 'when', fmt(dayDate(n)));
+      if (sameDay(dayDate(n), now)) when.appendChild(el('span', 'today', 'Today'));
+      left.appendChild(when);
+      var count = el('span', 'count', '0/0');
+      band.appendChild(left);
+      band.appendChild(count);
+      card.appendChild(band);
+
+      var mini = el('div', 'mini');
+      var mf = document.createElement('div');
+      mini.appendChild(mf);
+      card.appendChild(mini);
+
+      var body = el('div', 'body');
+      body.appendChild(group('Learn', d.learn, 'd' + n + 'l'));
+      body.appendChild(group('Build', d.build, 'd' + n + 'b'));
+      body.appendChild(group('Done when', [d.target], 'd' + n + 't', 'target'));
+      var rl = RES[idx] || [];
+      if (rl.length) {
+        var rg = el('div', 'group res');
+        var rh = el('h3');
+        rh.appendChild(document.createElement('i'));
+        rh.appendChild(document.createTextNode('Resources'));
+        rg.appendChild(rh);
+        var ul = el('ul');
+        rl.forEach(function(r){
+          var li = el('li');
+          var a = document.createElement('a');
+          a.href = r[1]; a.target = '_blank'; a.rel = 'noopener';
+          a.textContent = r[0];
+          li.appendChild(a);
+          ul.appendChild(li);
+        });
+        rg.appendChild(ul);
+        body.appendChild(rg);
+      }
+      body.appendChild(group('Every day', ['Solve 2 DSA problems','Write 5 lines in LEARNINGS.md: what it is, why it is here, what broke, what you would say in an interview'], 'd' + n + 'h', 'habits'));
+      card.appendChild(body);
+
+      grid.appendChild(card);
+      cards.push({el: card, count: count, fill: mf, phase: d.p});
+    });
+  }
+
+  function refresh(){
+    var total = 0, done = 0;
+    cards.forEach(function(c){
+      var boxes = c.el.querySelectorAll('input[type=checkbox]');
+      var t = boxes.length, k = 0;
+      boxes.forEach(function(b){ if (b.checked) k++; });
+      c.count.textContent = k + '/' + t;
+      c.fill.style.width = (t ? (100 * k / t) : 0) + '%';
+      total += t; done += k;
+    });
+    var pct = total ? Math.round(100 * done / total) : 0;
+    document.getElementById('pct').textContent = pct + '%';
+    document.getElementById('tally').textContent = done + ' of ' + total + ' tasks';
+    document.getElementById('fill').style.width = pct + '%';
+    document.getElementById('bar').setAttribute('aria-valuenow', String(pct));
+  }
+
+  function applyFilter(){
+    cards.forEach(function(c){
+      c.el.classList.toggle('hide', activePhase !== 'all' && c.phase !== activePhase);
+    });
+    toolbar.querySelectorAll('.chip').forEach(function(b){
+      b.setAttribute('aria-pressed', b.getAttribute('data-key') === activePhase ? 'true' : 'false');
+    });
+  }
+
+  function buildToolbar(){
+    function chip(key, label, color){
+      var b = el('button', 'chip');
+      b.type = 'button';
+      b.setAttribute('data-key', key);
+      b.setAttribute('aria-pressed', 'false');
+      if (color) b.style.setProperty('--pc', color);
+      b.appendChild(document.createElement('i'));
+      b.appendChild(document.createTextNode(label));
+      b.addEventListener('click', function(){ activePhase = key; applyFilter(); });
+      toolbar.appendChild(b);
+    }
+    chip('all', 'All days', null);
+    Object.keys(PHASES).forEach(function(k){ chip(k, PHASES[k].name, PHASES[k].color); });
+
+    var reset = el('button', 'reset', 'Reset progress');
+    reset.type = 'button';
+    var armed = false, timer = null;
+    reset.addEventListener('click', function(){
+      if (!armed) {
+        armed = true;
+        reset.textContent = 'Click again to clear everything';
+        timer = setTimeout(function(){ armed = false; reset.textContent = 'Reset progress'; }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      armed = false;
+      reset.textContent = 'Reset progress';
+      state = {};
+      save();
+      build();
+      applyFilter();
+      refresh();
+    });
+    toolbar.appendChild(reset);
+  }
+
+  build();
+  buildLibrary();
+  buildToolbar();
+  applyFilter();
+  refresh();
+})();
+</script>

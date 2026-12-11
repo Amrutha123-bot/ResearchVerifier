@@ -1,0 +1,11 @@
+﻿id,claim,label,source,in_docs
+G01,SRM IST B.Sc. Regulations 2018 prescribe a four-year programme.,supported,demo1.pdf page 6,true
+G02,SRM IST B.Sc. Regulations 2018 prescribe 75% minimum attendance in theory and practical separately.,supported,demo1.pdf page 8,true
+G03,The SRM AP 2024 handbook describes a 100-acre campus.,supported,demo2.pdf page 11,true
+G04,The SRM AP 2024 handbook states that the library uses RFID technology.,supported,demo2.pdf page 21,true
+G05,Hindi is the prescribed medium of instruction under SRM IST B.Sc. Regulations 2018.,refuted,demo1.pdf page 7,true
+G06,The compulsory internship under SRM IST B.Sc. Regulations 2018 lasts six months.,refuted,demo1.pdf page 17,true
+G07,The SRM AP 2024 handbook permits ragging on campus.,refuted,demo2.pdf page 37,true
+G08,SRM AP had exactly 8500 enrolled students on December 1 2026.,not_enough_info,Both PDFs,false
+G09,SRM IST admitted exactly 120 Medical Imaging Technology students in 2025.,not_enough_info,Both PDFs,false
+G10,SRM AP library issued exactly 5000 books in November 2026.,not_enough_info,Both PDFs,false

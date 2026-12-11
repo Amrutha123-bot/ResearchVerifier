@@ -1,0 +1,1065 @@
+<title>Research Verifier Playbook</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: hero with phase legend and day navigator, then one collapsible card per day in its phase color, then the tool relay and tech map. */
+:root{
+  --bg:#f4f5fb; --surface:#ffffff; --ink:#161a2b; --muted:#5a6079; --line:#dde0ee; --code-bg:#eef0f9;
+  --violet:#6a46de; --blue:#1d6ee0; --teal:#08857a; --orange:#d45d08; --pink:#c92c7a; --amber:#a56800; --green:#2b8a3b;
+  --on-band:#ffffff;
+  --font-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-display:'Space Grotesk','Inter',system-ui,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1120; --surface:#181c30; --ink:#eceefb; --muted:#9ba2c0; --line:#2a2f4a; --code-bg:#11142a;
+    --violet:#a78bff; --blue:#62a6ff; --teal:#3fd3c2; --orange:#ff9d52; --pink:#ff74b3; --amber:#ffc750; --green:#6edc80;
+    --on-band:#10121c; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1120; --surface:#181c30; --ink:#eceefb; --muted:#9ba2c0; --line:#2a2f4a; --code-bg:#11142a;
+  --violet:#a78bff; --blue:#62a6ff; --teal:#3fd3c2; --orange:#ff9d52; --pink:#ff74b3; --amber:#ffc750; --green:#6edc80;
+  --on-band:#10121c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  background:var(--bg); color:var(--ink); font-family:var(--font-body); font-size:15.5px; line-height:1.6;
+  padding-block:28px 56px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap{max-width:900px; margin:0 auto; display:flex; flex-direction:column; gap:18px}
+.eyebrow{font-size:12px; letter-spacing:.09em; text-transform:uppercase; font-weight:600}
+.hero{display:flex; flex-direction:column; gap:14px; padding-bottom:6px}
+.hero .eyebrow{color:var(--muted)}
+h1{font-family:var(--font-display); font-size:clamp(30px,6vw,46px); line-height:1.08; margin:0; font-weight:700; text-wrap:balance}
+.intro p{margin:0 0 8px; color:var(--muted); max-width:66ch}
+.legend{list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap:8px}
+.legend li{display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:13px; min-width:0}
+.legend i{width:12px; height:12px; border-radius:4px; background:var(--pc); flex:none}
+.legend b{font-weight:600}
+.legend span{color:var(--muted); margin-left:auto; white-space:nowrap}
+.tools{display:flex; gap:8px; flex-wrap:wrap}
+.tb{font:inherit; font-size:13px; cursor:pointer; background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:8px; padding:5px 11px}
+.navrow{display:flex; flex-wrap:wrap; gap:6px}
+.nv{
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer; min-width:34px; height:34px; padding:0 10px;
+  border-radius:8px; border:1.5px solid var(--pc); background:transparent; color:var(--ink); font-variant-numeric:tabular-nums;
+}
+.nv:hover{background:var(--pc); color:var(--on-band)}
+.nv.wide{padding:0 14px}
+.nv:focus-visible,.tb:focus-visible,.copy:focus-visible,summary:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+.divider{margin-top:18px; padding:14px 16px; border-radius:12px; background:color-mix(in srgb, var(--pc) 14%, var(--surface)); border:1px solid color-mix(in srgb, var(--pc) 35%, var(--line))}
+.divider .eyebrow{color:var(--ink)}
+.divider h2{font-family:var(--font-display); font-size:24px; margin:2px 0 0; line-height:1.15}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; min-width:0}
+.band{background:var(--pc); color:var(--on-band); padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; cursor:pointer; list-style:none}
+.band::-webkit-details-marker{display:none}
+.band .eyebrow{opacity:.92}
+.band h2{font-family:var(--font-display); font-size:21px; line-height:1.15; margin:2px 0 0; text-wrap:balance}
+.band .when{font-size:12.5px; opacity:.92; margin-top:3px}
+.chev{width:10px; height:10px; border-right:2.5px solid currentColor; border-bottom:2.5px solid currentColor; transform:rotate(45deg); flex:none; transition:transform .15s; margin-right:4px}
+details:not([open]) .chev{transform:rotate(-45deg)}
+.body{padding:6px 18px 18px; min-width:0}
+.body h3{font-family:var(--font-display); font-size:17px; margin:20px 0 6px}
+.body p{margin:8px 0; max-width:70ch}
+.body ul,.body ol{margin:6px 0 10px; padding-left:22px; max-width:72ch}
+.body li{margin:3px 0; padding-left:2px; overflow-wrap:anywhere}
+.body li::marker{color:var(--pc); font-weight:600}
+.lab.only{margin:18px 0 4px}
+.lab.only strong{font-size:11.5px; letter-spacing:.09em; text-transform:uppercase; display:inline-flex; align-items:center; gap:7px}
+.lab.only strong::before{content:""; width:9px; height:9px; border-radius:3px; background:var(--pc)}
+.lab:not(.only) strong{color:var(--ink); background:color-mix(in srgb, var(--pc) 16%, var(--surface)); padding:1px 7px; border-radius:5px; font-size:.92em}
+code{font-family:var(--font-mono); font-size:.88em; background:var(--code-bg); padding:1px 5px; border-radius:4px; overflow-wrap:anywhere}
+.code{position:relative; margin:8px 0 12px}
+.code pre{margin:0; background:var(--code-bg); border:1px solid var(--line); border-radius:10px; padding:12px 74px 12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font-family:var(--font-mono); font-size:13px; line-height:1.5}
+.code pre code{background:none; padding:0; font-size:inherit}
+.copy{position:absolute; top:8px; right:8px; font:inherit; font-size:12px; font-weight:600; cursor:pointer; border-radius:6px; padding:3px 10px; background:var(--pc); color:var(--on-band); border:0}
+.tw{overflow-x:auto; margin:10px 0 14px; border:1px solid var(--line); border-radius:10px}
+table{border-collapse:collapse; width:100%; min-width:460px; font-size:14px}
+th,td{text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top}
+th{background:color-mix(in srgb, var(--pc) 12%, var(--surface)); font-size:12px; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.tier{display:inline-block; font-size:12px; font-weight:700; border-radius:99px; padding:1px 9px; margin-right:6px; white-space:nowrap}
+.t1{background:var(--green); color:var(--on-band)}
+.t2{background:var(--blue); color:var(--on-band)}
+.t3{background:var(--muted); color:var(--surface)}
+@media (prefers-reduced-motion: reduce){ .chev{transition:none} }
+</style>
+
+<div class="wrap">
+<header class="hero"><div class="eyebrow">15-day build guide · 9 to 23 Dec 2026</div><h1>Research Verifier Playbook</h1><div class="intro"><p>How to build the whole project with a coding agent doing most of the typing while you drive, check and learn. Save this as <code>docs/playbook.md</code>. It works with Claude Code, Gemini CLI, Copilot, Cursor or any other agent, so you can switch tools when a limit runs out.</p>
+<p>Commands and model names below are from memory. If one fails, check that tool's current docs.</p>
+</div><ul class="legend"><li style="--pc:var(--violet)"><i></i><b>Design</b><span>Day 1</span></li><li style="--pc:var(--blue)"><i></i><b>Foundations</b><span>Days 2 to 3</span></li><li style="--pc:var(--teal)"><i></i><b>Agent core</b><span>Days 4 to 6</span></li><li style="--pc:var(--orange)"><i></i><b>Distributed</b><span>Days 7 to 9</span></li><li style="--pc:var(--pink)"><i></i><b>Events and eval</b><span>Days 10 to 11</span></li><li style="--pc:var(--amber)"><i></i><b>MCP and vision</b><span>Days 12 to 13</span></li><li style="--pc:var(--green)"><i></i><b>Ship</b><span>Days 14 to 15</span></li></ul><div class="tools"><button type="button" class="tb" id="collapse">Collapse all</button><button type="button" class="tb" id="expand">Expand all</button></div><nav class="navrow" aria-label="Jump to a day"><button type="button" class="nv wide" data-go="part-0" style="--pc:var(--violet)">Setup</button><button type="button" class="nv" data-go="day-1" style="--pc:var(--violet)" aria-label="Day 1">1</button><button type="button" class="nv" data-go="day-2" style="--pc:var(--blue)" aria-label="Day 2">2</button><button type="button" class="nv" data-go="day-3" style="--pc:var(--blue)" aria-label="Day 3">3</button><button type="button" class="nv" data-go="day-4" style="--pc:var(--teal)" aria-label="Day 4">4</button><button type="button" class="nv" data-go="day-5" style="--pc:var(--teal)" aria-label="Day 5">5</button><button type="button" class="nv" data-go="day-6" style="--pc:var(--teal)" aria-label="Day 6">6</button><button type="button" class="nv" data-go="day-7" style="--pc:var(--orange)" aria-label="Day 7">7</button><button type="button" class="nv" data-go="day-8" style="--pc:var(--orange)" aria-label="Day 8">8</button><button type="button" class="nv" data-go="day-9" style="--pc:var(--orange)" aria-label="Day 9">9</button><button type="button" class="nv" data-go="day-10" style="--pc:var(--pink)" aria-label="Day 10">10</button><button type="button" class="nv" data-go="day-11" style="--pc:var(--pink)" aria-label="Day 11">11</button><button type="button" class="nv" data-go="day-12" style="--pc:var(--amber)" aria-label="Day 12">12</button><button type="button" class="nv" data-go="day-13" style="--pc:var(--amber)" aria-label="Day 13">13</button><button type="button" class="nv" data-go="day-14" style="--pc:var(--green)" aria-label="Day 14">14</button><button type="button" class="nv" data-go="day-15" style="--pc:var(--green)" aria-label="Day 15">15</button><button type="button" class="nv wide" data-go="part-a" style="--pc:var(--blue)">Tool relay</button><button type="button" class="nv wide" data-go="part-b" style="--pc:var(--violet)">Tech map</button></nav></header>
+<details class="card" id="part-0" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part 0</div><h2>How to work (read once, follow every day)</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><h3>The loop, for every step</h3>
+<ol>
+<li><strong>Plan.</strong> Tell the agent the goal and ask for a plan and a file list. Do not let it write code yet.</li>
+<li><strong>Approve.</strong> Read the plan. If you don't understand a part, ask. Trim anything outside today's goal.</li>
+<li><strong>Build.</strong> Let it write one small piece (one service or one feature).</li>
+<li><strong>Run.</strong> Run it yourself with the commands in &quot;Check it works&quot;.</li>
+<li><strong>Read the diff.</strong> Run <code>git diff</code>. You do not need to understand every line, but you must be able to say what each file is for.</li>
+<li><strong>Explain it back.</strong> Ask the agent for 5 lines on what it wrote and why, then paste a version in your own words into <code>LEARNINGS.md</code>.</li>
+<li><strong>Commit.</strong> <code>git add -A &amp;&amp; git commit -m &quot;day N: what you did&quot;</code>. Commit after every working step so you can always go back.</li>
+</ol>
+<p>Rule: never commit something you can't summarize in two sentences.</p>
+<h3>How to prompt (use this opening every time)</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md first.
+Goal: &lt;one sentence&gt;.
+Plan first: list the files you will create or change and the steps. Do not write code until I say go.
+Keep it simple. Do not add features I did not ask for.
+</code></pre></div>
+<p>After it builds:</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Show me how to run it and how to test it. Then explain in 5 lines what you wrote and why, in simple words.
+</code></pre></div>
+<p>When something breaks:</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Here is the command I ran: &lt;command&gt;
+Here is the full error: &lt;paste everything&gt;
+Here is the file involved: &lt;path&gt;
+Explain the cause in simple words first, then propose the smallest fix.
+</code></pre></div>
+<h3>How to stretch your usage limits</h3>
+<ul>
+<li>Use the strongest agent (Claude) for design, plans, reviewing and hard bugs. Use a second free tool (Gemini CLI, Copilot Free, Gemini in AI Studio) for boilerplate, Dockerfiles, tests and &quot;explain this error&quot;.</li>
+<li>One small task per session. Start a fresh session (<code>/clear</code> in Claude Code) between tasks, and put the context in <code>CLAUDE.md</code> so you never re-explain.</li>
+<li>Point the agent at specific files instead of letting it search the whole repo.</li>
+<li>Paste the short error and the relevant snippet, not whole files or full logs.</li>
+<li>Ask for a plan before code. A wrong plan costs a few lines. Wrong code costs a whole session.</li>
+<li>Batch your questions into one message.</li>
+<li>When one tool runs out, open another and paste <code>docs/handoff.md</code> plus <code>CLAUDE.md</code> as the first message.</li>
+<li>Work on reading docs and <code>LEARNINGS.md</code> while a limit resets. That time still counts.</li>
+</ul>
+<h3>CLAUDE.md template (create on Day 1, update as things change)</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code># Research Verifier
+Multimodal claim-checking assistant. Users submit text, PDF or screenshot claims. A LangGraph agent searches documents (Qdrant) and the web (Tavily) and returns a cited verdict. RAGAS scores each answer in the background.
+
+## Stack
+Python 3.11, FastAPI, Postgres, Redis, RabbitMQ, Kafka, Qdrant, Ollama (runs on the host, not in Docker), LangGraph, Hugging Face sentence-transformers, RAGAS, MCP Python SDK, n8n, Docker Compose.
+
+## Services (services/)
+gateway, ingest_worker, agent_service, eval_worker, mcp_server
+
+## Commands
+- Start everything: docker compose up -d --build
+- Logs: docker compose logs -f &lt;service&gt;
+- Tests: pytest -q
+- Lint: ruff check .
+
+## Rules
+- Plan first, then code, one service or feature at a time.
+- Small functions, type hints, no new libraries without asking.
+- Every worker handler must be idempotent (keyed by id).
+- Never hardcode secrets. Use .env (and keep .env.example updated).
+- Write a test for every new endpoint or worker.
+- Report only measured numbers. Never invent metrics.
+- Keep LLM access behind one interface (llm_client.py) so Ollama and hosted free tiers can be swapped by config.
+- Ollama runs on the host. Containers reach it at http://host.docker.internal:11434.
+
+## Status
+(Update at the end of each day: what works, what is next.)
+</code></pre></div>
+<h3>Repo layout</h3>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>research-verifier/
+  CLAUDE.md  LEARNINGS.md  golden_set.csv  docker-compose.yml  .env.example
+  docs/        design.md  handoff.md  playbook.md  results.md  chaos-test.md  mcp-tests.md
+  common/      config.py  schemas.py  llm_client.py  db.py  redis_client.py  mq.py
+  services/
+    gateway/  agent_service/  ingest_worker/  eval_worker/  mcp_server/
+  scripts/     ingest_sample.py  search_test.py  run_baseline.py  run_ablation.py  measure_latency.py
+  loadtest/    locustfile.py
+  ui/
+  .github/workflows/ci.yml
+</code></pre></div>
+<h3>One design gap fixed</h3>
+<p>The earlier design had no relational database for claims, verdicts, evidence and scores. Add <strong>Postgres</strong> (<code>postgres:16-alpine</code>) in Compose and store those tables there. It is small enough for your RAM and the workers can share it safely.</p>
+</div></details>
+<details class="card" id="day-1" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Day 1 · Design</div><h2>Design and setup (tonight)</h2><div class="when">Wed 9 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> a repo, a design doc, and a working Docker and Ollama.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Install Git, Python 3.11 or newer, VS Code and Docker Desktop (on Windows, enable WSL2 when it asks).</li>
+<li>Check Docker: <code>docker run hello-world</code>.</li>
+<li>Install Ollama, then <code>ollama pull llama3.2:3b</code> and <code>ollama run llama3.2:3b &quot;Say hi&quot;</code>. While it runs, open another terminal and check <code>nvidia-smi</code> to see VRAM use.</li>
+<li>Create a GitHub repo called <code>research-verifier</code>, clone it, create the folders from the layout above.</li>
+<li>Create <code>CLAUDE.md</code> from the template and <code>LEARNINGS.md</code> (empty). Copy <code>HANDOFF.md</code> to <code>docs/handoff.md</code>, and use it to write <code>docs/design.md</code> (goal, users, user stories, data model, API list, failure cases).</li>
+<li>Draw the architecture diagram in Excalidraw or Mermaid and save it in <code>docs/</code>.</li>
+<li>Choose your <strong>documents</strong> for the demo (SRM AP handbook or regulations PDF are good) and save them in <code>data/</code>. Do not commit anything you are not allowed to share.</li>
+<li>Start <code>golden_set.csv</code> with columns <code>id,claim,label,source,in_docs</code>. Write 10 claims: some true per the document, some false, some not covered at all (label <code>supported</code>, <code>refuted</code> or <code>not_enough_info</code>). Add the page or URL that proves each label.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Create the empty folder structure from the repo layout, a .gitignore for Python and Docker, a .env.example, and a README stub. No application code yet. Show me the tree.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> <code>docker run hello-world</code> prints a success message; <code>ollama run</code> answers; <code>git status</code> is clean after your first commit.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is a container versus an image? Why does Ollama run on the host instead of in Docker here? Why do you need a golden set before you build?</p>
+</div></details>
+<details class="card" id="day-2" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Day 2 · Foundations</div><h2>Docker Compose, n8n and the first LLM call</h2><div class="when">Thu 10 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> one command starts n8n, and an n8n workflow gets an answer from your local model.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the Docker Compose and n8n Docker pages from your Day 2 resources (45 minutes).</li>
+<li>Create <code>docker-compose.yml</code> with n8n only (image <code>n8nio/n8n</code>, port 5678, a named volume for <code>/home/node/.n8n</code>). Keep Ollama on the host. On Linux, add <code>extra_hosts: [&quot;host.docker.internal:host-gateway&quot;]</code> to the n8n service.</li>
+<li><code>docker compose up -d</code>, then open <code>http://localhost:5678</code> and create the owner account.</li>
+<li>Build a workflow: Manual Trigger, then HTTP Request node POSTing to <code>http://host.docker.internal:11434/api/generate</code> with body <code>{&quot;model&quot;:&quot;llama3.2:3b&quot;,&quot;prompt&quot;:&quot;Is the Earth flat? Answer in one sentence.&quot;,&quot;stream&quot;:false}</code>.</li>
+<li>Write the verdict prompt in a file <code>common/prompts.py</code> (system prompt: only use the provided evidence, answer with a label and a one-line reason, output JSON). Test it by hand on 5 claims from the golden set in the n8n workflow.</li>
+</ol>
+<p><strong>Prompt for your agent (for the prompt file only)</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md. Write a system prompt in common/prompts.py for a claim verifier. It must: use ONLY the provided evidence, return JSON {label, explanation, confidence, citations}, labels are supported|refuted|not_enough_info, and say not_enough_info when evidence is missing. Include 2 short few-shot examples. Explain each part of the prompt in comments.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> n8n shows the model's answer in the HTTP node output; the 5 test claims return valid JSON most of the time.</p>
+<p class="lab"><strong>Be able to explain:</strong> What does <code>stream:false</code> do? Why tell the model to answer only from evidence? What does a few-shot example do?</p>
+<p class="lab"><strong>If it breaks:</strong> <code>host.docker.internal</code> not resolving on Linux (add <code>extra_hosts</code>); Ollama not listening to the container (set <code>OLLAMA_HOST=0.0.0.0</code> and restart Ollama).</p>
+</div></details>
+<details class="card" id="day-3" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Day 3 · Foundations</div><h2>FastAPI gateway, Postgres and model choice</h2><div class="when">Fri 11 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> a gateway running in Docker with stub endpoints and a database.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Do the FastAPI tutorial through &quot;Dependencies&quot; (45 minutes).</li>
+<li>Add Postgres to Compose. Add a <code>gateway</code> service with its own Dockerfile.</li>
+<li>Build <code>/health</code>, <code>POST /claims</code> (stores a claim, returns an id and status <code>queued</code>), <code>GET /claims/{id}</code>. Create tables on startup (SQLAlchemy models for Document, Chunk, Claim, Verdict, Evidence, EvalScore, Feedback from the design doc).</li>
+<li>Compare two 3B text models on 10 claims for quality, speed and VRAM (for example <code>llama3.2:3b</code> and <code>qwen2.5:3b</code>). Pick one and write the reason in <code>docs/results.md</code>.</li>
+<li>Test one small vision model on one screenshot (Day 13 uses it). Note whether it fits in 4 GB.</li>
+<li>Grow <code>golden_set.csv</code> to 20 claims.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: a FastAPI gateway service in services/gateway with a Dockerfile, added to docker-compose.yml together with Postgres. Endpoints: GET /health, POST /claims, GET /claims/{id}. Use Pydantic models and SQLAlchemy. Create tables from the data model in docs/design.md. Add pytest tests with a test database. Plan first.
+</code></pre></div>
+<p class="lab only"><strong>Check it works</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>docker compose up -d --build
+curl http://localhost:8000/health          (or open http://localhost:8000/docs)
+pytest -q
+</code></pre></div>
+<p>Expected: <code>{&quot;status&quot;:&quot;ok&quot;}</code>, the Swagger page lists your endpoints, tests pass, and the new claim is visible in Postgres (<code>docker compose exec postgres psql -U postgres -c &quot;select * from claims;&quot;</code>, adjust names to yours).</p>
+<p class="lab"><strong>Be able to explain:</strong> What does Pydantic validate? What is a dependency in FastAPI? Why is the database a separate container?</p>
+</div></details>
+<details class="card" id="day-4" open style="--pc:var(--teal)"><summary class="band"><div class="bt"><div class="eyebrow">Day 4 · Agent core</div><h2>Embeddings, chunking and Qdrant</h2><div class="when">Sat 12 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> documents go in, and a question returns the right chunk.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the sentence-transformers page and the Qdrant quickstart (45 minutes).</li>
+<li>Add Qdrant to Compose (<code>qdrant/qdrant</code>, ports 6333 and 6334, a volume for storage).</li>
+<li>Write the ingestion code: parse the PDF to text, split into chunks (about 500 tokens, 50 overlap), embed with <code>BAAI/bge-small-en-v1.5</code> on CPU, upsert into a Qdrant collection with metadata (document id, page).</li>
+<li>Write <code>search_docs(query, k)</code>: embed the query, search Qdrant, return chunks with scores and page numbers.</li>
+<li>Grow <code>golden_set.csv</code> to 30 claims.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: ingestion and search. Add Qdrant to docker-compose.yml. In common/ or services/ingest_worker write: parse a PDF to text, chunk it (500 tokens, 50 overlap), embed with sentence-transformers BAAI/bge-small-en-v1.5 on CPU, upsert to Qdrant with metadata (document_id, page). Write search_docs(query, k=5). Add scripts/ingest_sample.py and scripts/search_test.py. Plan first.
+</code></pre></div>
+<p class="lab only"><strong>Check it works</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>python scripts/ingest_sample.py data/handbook.pdf
+python scripts/search_test.py &quot;what are the hostel timings&quot;
+</code></pre></div>
+<p>Open <code>http://localhost:6333/dashboard</code> and see the collection and points. The top result should mention the right page for at least 4 of 5 questions you try.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is an embedding? What is cosine similarity? What happens if chunks are too big or too small?</p>
+</div></details>
+<details class="card" id="day-5" open style="--pc:var(--teal)"><summary class="band"><div class="bt"><div class="eyebrow">Day 5 · Agent core</div><h2>LangGraph agent and tool calling</h2><div class="when">Sun 13 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> a claim goes through route, retrieve, verify and comes back with a cited verdict.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the LangGraph docs (state, nodes, edges, conditional edges) and the Ollama tool-calling post (45 minutes).</li>
+<li>Create a Tavily account and put the key in <code>.env</code>. Write <code>web_search(query)</code> that returns snippets with URLs.</li>
+<li>Build <code>services/agent_service</code> with this graph: <code>route</code> then <code>search_docs</code> and/or <code>web_search</code> then <code>verify</code> then <code>answer</code>. State holds claim, doc hits, web hits, verdict.</li>
+<li>Start with a <strong>simple deterministic router</strong> (for example, if the best doc score is above a threshold use docs, else use the web). Small 3B models are unreliable at tool selection, so use the LLM only for the final verdict, with a JSON output and a validator.</li>
+<li>Run it on 10 golden claims and read every wrong answer to see why.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: services/agent_service with a LangGraph graph: route -&gt; retrieve (search_docs and/or Tavily web_search) -&gt; verify -&gt; answer. Use a deterministic router based on the top doc score. Use the LLM (via common/llm_client.py, Ollama on the host) only in the verify node and return JSON {label, explanation, confidence, citations}. Validate the JSON with Pydantic and retry once on invalid output. Add a script that runs 10 claims from golden_set.csv and prints claim, label, expected label, and sources. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> run the script. You should see a label and cited sources for every claim, and invalid JSON should be rare.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is state in LangGraph? What is a conditional edge? Why is a deterministic router sometimes better than an LLM router on a small model?</p>
+</div></details>
+<details class="card" id="day-6" open style="--pc:var(--teal)"><summary class="band"><div class="bt"><div class="eyebrow">Day 6 · Agent core</div><h2>Retrieval quality and the baseline</h2><div class="when">Mon 14 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> better retrieval, a confidence rule, and your first measured accuracy.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read about BM25 versus dense search and rerankers (45 minutes).</li>
+<li>Add BM25 (<code>rank_bm25</code>) and combine its results with the Qdrant results (reciprocal rank fusion is simple and works well).</li>
+<li>Add the <code>bge-reranker-base</code> cross-encoder on CPU to rerank the top results.</li>
+<li>Add a confidence threshold: if the best reranked score is below it, fall back to Tavily and mark the evidence source as web.</li>
+<li>Finish <code>golden_set.csv</code> at 40 claims.</li>
+<li>Write <code>scripts/run_baseline.py</code>: run all claims, compute accuracy and per-label precision and recall, and write the table to <code>docs/results.md</code>. Run it for the plain dense version first. This is your &quot;before&quot; number.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: improve retrieval. Add BM25 (rank_bm25) fused with Qdrant results using reciprocal rank fusion, then rerank with BAAI/bge-reranker-base on CPU. Make each step switchable by config flags (USE_HYBRID, USE_RERANK, USE_WEB_FALLBACK). Write scripts/run_baseline.py that runs golden_set.csv through the agent with the current flags, prints accuracy and per-label precision/recall, and appends a dated row to docs/results.md. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> <code>python scripts/run_baseline.py</code> prints an accuracy number and updates <code>docs/results.md</code>. Run it once per flag combination and keep every row.</p>
+<p class="lab"><strong>Be able to explain:</strong> Why is hybrid search better than dense alone for names and numbers? What does a reranker do that an embedding does not? How would you choose the threshold?</p>
+</div></details>
+<details class="card" id="day-7" open style="--pc:var(--orange)"><summary class="band"><div class="bt"><div class="eyebrow">Day 7 · Distributed</div><h2>Redis cache, rate limiting and latency numbers</h2><div class="when">Tue 15 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> repeat claims are fast, abuse is limited, and you have latency numbers.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the Redis University intro and the redis-py docs (45 minutes).</li>
+<li>Add Redis to Compose.</li>
+<li>Cache verdicts under <code>verdict:{sha256 of the normalized claim}</code> with a TTL (for example 24 hours). Cache Tavily results too.</li>
+<li>Add a rate limiter in the gateway (a counter with <code>INCR</code> and <code>EXPIRE</code> per client per minute) returning HTTP 429 when exceeded.</li>
+<li>Store job status in Redis (<code>job:{id}</code> hash: status, updated_at).</li>
+<li>Write <code>scripts/measure_latency.py</code> that sends 50 requests (with and without cache) and prints p50, p95 and the cache hit rate. Save the numbers to <code>docs/results.md</code>.</li>
+<li>Buffer time: fix bugs, write missing tests, commit.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: add Redis. Cache verdicts keyed by sha256 of the normalized claim with a 24h TTL, cache Tavily responses, add a per-client rate limiter (INCR + EXPIRE, 429 on exceed), and store job status in a Redis hash. Add scripts/measure_latency.py printing p50, p95 and cache hit rate for 50 requests. Add tests. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> call the same claim twice, and the second response is much faster. <code>docker compose exec redis redis-cli keys '*'</code> shows your keys and <code>ttl &lt;key&gt;</code> shows the countdown. Hitting the endpoint too fast returns 429.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is a TTL and why set one? Why normalize the claim before hashing? What happens to the cache when the evidence documents change?</p>
+</div></details>
+<details class="card" id="day-8" open style="--pc:var(--orange)"><summary class="band"><div class="bt"><div class="eyebrow">Day 8 · Distributed</div><h2>RabbitMQ workers</h2><div class="when">Wed 16 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> uploads and claim checks run in background workers instead of blocking the API.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the RabbitMQ tutorials 1 to 4 (work queues, pub/sub, routing) and the reliability guide (60 minutes).</li>
+<li>Add RabbitMQ to Compose using the <code>rabbitmq:3-management</code> image (management UI at <code>http://localhost:15672</code>, default login guest/guest).</li>
+<li>Create the queues <code>ingest.jobs</code> and <code>claim.verify</code> as <strong>durable</strong>, publish messages as <strong>persistent</strong>, use <strong>manual acknowledgement</strong> and <code>prefetch=1</code> in workers.</li>
+<li><code>POST /documents</code> saves the file and publishes an ingest job. <code>ingest_worker</code> consumes it and runs Day 4's ingestion.</li>
+<li><code>POST /claims</code> publishes a <code>claim.verify</code> job. <code>agent_service</code> consumes it and writes the verdict to Postgres.</li>
+<li>Make every handler idempotent: check whether the result already exists (or use a Redis <code>SET NX</code> lock keyed by job id) before doing work.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: add RabbitMQ (image rabbitmq:3-management). Create durable queues ingest.jobs and claim.verify, persistent messages, manual ack, prefetch=1. Gateway publishes jobs and returns a job id immediately. ingest_worker and agent_service consume them. Make handlers idempotent keyed by job id. Put shared MQ code in common/mq.py. Add tests for the idempotency logic. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> upload a large PDF. The API returns immediately, the worker logs show processing, and the RabbitMQ UI shows messages moving through the queue. <code>GET /claims/{id}</code> goes from <code>queued</code> to <code>done</code>.</p>
+<p class="lab"><strong>Be able to explain:</strong> What does an ack mean? What happens to an unacked message if the worker dies? Why is <code>prefetch=1</code> useful?</p>
+</div></details>
+<details class="card" id="day-9" open style="--pc:var(--orange)"><summary class="band"><div class="bt"><div class="eyebrow">Day 9 · Distributed</div><h2>Break it on purpose (the chaos test)</h2><div class="when">Thu 17 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> prove nothing is lost or duplicated when things fail.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Add a dead-letter exchange and queue for messages that fail repeatedly, with retries and backoff (a retry counter in the message headers, or the <code>tenacity</code> library inside the handler).</li>
+<li><strong>Chaos test 1:</strong> submit 20 jobs, kill the worker mid-way (<code>docker compose kill ingest_worker</code>), watch the unacked messages return to the queue in the RabbitMQ UI, restart the worker, and confirm all 20 finish exactly once.</li>
+<li><strong>Chaos test 2:</strong> send a poison message (bad file), confirm it lands in the dead-letter queue instead of looping forever.</li>
+<li><strong>Chaos test 3:</strong> simulate Tavily failing (wrong key or blocked). The verdict should return with &quot;limited evidence&quot; using documents only.</li>
+<li>Add a model timeout so a stuck LLM call marks the claim <code>failed</code> instead of hanging forever.</li>
+<li>Write what you did and what you saw in <code>docs/chaos-test.md</code>, with screenshots.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: failure handling. Add a dead-letter queue for messages that fail 3 times with exponential backoff, a Tavily failure fallback that returns &quot;limited evidence&quot;, and an LLM call timeout that marks the claim failed. Write scripts/chaos_submit.py that submits N jobs and a script that verifies each job id has exactly one result. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> run the chaos steps and compare counts (jobs submitted versus results in Postgres). They must match with no duplicates.</p>
+<p class="lab"><strong>Be able to explain:</strong> What does at-least-once delivery mean, and why does it require idempotency? What is a dead-letter queue for? What is a poison message?</p>
+</div></details>
+<details class="card" id="day-10" open style="--pc:var(--pink)"><summary class="band"><div class="bt"><div class="eyebrow">Day 10 · Events and eval</div><h2>Kafka events</h2><div class="when">Fri 18 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> every important thing that happens is written to an event log you can replay.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read Kafka 101 (topics, partitions, consumer groups, offsets) and the quickstart (60 minutes).</li>
+<li>Add Kafka to Compose using the official <code>apache/kafka</code> image in single-node KRaft mode, and limit memory with <code>KAFKA_HEAP_OPTS: &quot;-Xmx512m -Xms512m&quot;</code>. If RAM is short, this is the first thing you cut.</li>
+<li>Produce <code>claim.submitted</code> (gateway), <code>verdict.issued</code> (agent_service), <code>feedback.given</code> (gateway) with a JSON payload that includes ids and a timestamp.</li>
+<li>Write a small consumer in its own group that logs the events.</li>
+<li>Replay: start a new consumer group from the earliest offset and see old events again.</li>
+<li>Write your own explanation of Kafka versus RabbitMQ in <code>LEARNINGS.md</code>.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: add Kafka (apache/kafka image, single node KRaft, heap limited to 512m). Produce events claim.submitted, verdict.issued, feedback.given with JSON payloads {event_id, claim_id, ts, ...}. Use confluent-kafka. Write services/eval_worker/consumer.py that reads verdict.issued in consumer group &quot;eval&quot;. Keep the producer code in common/events.py. Plan first.
+</code></pre></div>
+<p class="lab only"><strong>Check it works</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic verdict.issued --from-beginning
+</code></pre></div>
+<p>Submit a claim, and the event appears. Restart the consumer with a new group, and the old events replay.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is a partition? What is a consumer group? What is an offset? Why can many consumers read the same Kafka topic but not the same RabbitMQ message?</p>
+</div></details>
+<details class="card" id="day-11" open style="--pc:var(--pink)"><summary class="band"><div class="bt"><div class="eyebrow">Day 11 · Events and eval</div><h2>RAGAS evaluation</h2><div class="when">Sat 19 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> every verdict gets a quality score in the background.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the RAGAS docs on metrics (faithfulness, answer relevancy, context precision and recall) (60 minutes). Check the version you install, because the API changes between versions.</li>
+<li>Choose a judge LLM. A 3B local model is a noisy judge. Use a free hosted API (Groq or Gemini) with rate limits in mind, or run the eval in Colab for batch runs.</li>
+<li>Build <code>eval_worker</code>: the Kafka consumer reads <code>verdict.issued</code>, publishes an <code>eval.run</code> job to RabbitMQ, the worker runs RAGAS with the question, answer, retrieved contexts and the reference where you have one, and stores an EvalScore row.</li>
+<li>Add <code>GET /metrics</code> returning average scores, latency percentiles and cache hit rate.</li>
+<li>Run the whole golden set and record the scores in <code>docs/results.md</code>. Mention which judge model you used.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: eval_worker. Kafka consumer (group &quot;eval&quot;) reads verdict.issued and publishes eval.run jobs to RabbitMQ. A worker consumes eval.run and scores faithfulness and context precision with RAGAS using a judge LLM configured by env var (JUDGE_PROVIDER, JUDGE_MODEL). Read the docs of the installed RAGAS version before coding. Store EvalScore in Postgres. Add GET /metrics. Handle judge rate limits with retries and sleeps. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> submit a claim, wait, then <code>GET /metrics</code> shows a score. The database has an EvalScore row for each verdict.</p>
+<p class="lab"><strong>Be able to explain:</strong> What does faithfulness measure? What does context precision measure? Why can a 3B judge be unreliable?</p>
+</div></details>
+<details class="card" id="day-12" open style="--pc:var(--amber)"><summary class="band"><div class="bt"><div class="eyebrow">Day 12 · MCP and vision</div><h2>MCP server with approval for writes</h2><div class="when">Sun 20 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> Claude Code can call your system as tools, and risky actions need a human.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the MCP intro, the Python SDK README and the Claude Code MCP page (60 minutes).</li>
+<li>Build <code>services/mcp_server</code> with the Python SDK (its <code>FastMCP</code> helper is the simplest way to start). Read-only tools: <code>search_docs</code>, <code>web_search</code>, <code>verify_claim</code>.</li>
+<li>Write tools: <code>add_document</code>, <code>delete_document</code>, <code>correct_verdict</code>. Each one creates a <strong>pending action</strong> (stored in Postgres or Redis) and returns its id. It does not change anything yet.</li>
+<li>Approval must <strong>not</strong> be an MCP tool, or the model could approve its own action. Approve through a separate path, such as a gateway endpoint or a CLI command (<code>python -m services.mcp_server.approve &lt;id&gt;</code>) that you run yourself. Log every approval and rejection.</li>
+<li>Connect it to Claude Code (for example <code>claude mcp add research-verifier -- python -m services.mcp_server</code>; check the current syntax in the docs) and try each tool.</li>
+<li>Write about 20 test calls: normal reads, writes with approval, writes rejected, and bad inputs. Record how many behave correctly in <code>docs/mcp-tests.md</code>. That is your pass rate.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: services/mcp_server using the MCP Python SDK. Read tools: search_docs, web_search, verify_claim. Write tools: add_document, delete_document, correct_verdict, which only create a pending action and return its id. Approval is NOT an MCP tool: implement it as a gateway endpoint and a CLI command, and log every decision. Write pytest tests with at least 20 cases (reads, approved writes, rejected writes, invalid input) and print a pass-rate summary. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> in Claude Code, ask it to search your documents and it calls your tool. Ask it to delete a document and it gets a pending id, and the document is still there until you approve it yourself.</p>
+<p class="lab"><strong>Be able to explain:</strong> What is MCP and what problem does it solve? Why must approval be outside the model's reach? What can go wrong if a tool deletes data directly?</p>
+</div></details>
+<details class="card" id="day-13" open style="--pc:var(--amber)"><summary class="band"><div class="bt"><div class="eyebrow">Day 13 · MCP and vision</div><h2>Vision, n8n assistant, ablation and real users</h2><div class="when">Mon 21 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> screenshot claims work, n8n becomes your assistant front door, and you have your key results table.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li><strong>Vision:</strong> add <code>POST /claims</code> support for an image. Send the image to a small Ollama vision model (for example <code>gemma3:4b</code>, if it fits your GPU) with the prompt &quot;Transcribe the factual claim made in this image&quot;, then verify that text like any other claim.</li>
+<li><strong>n8n:</strong> build a workflow with a Telegram or email trigger, an HTTP Request to your gateway, a short wait and poll for the result, then a reply. Add an n8n AI Agent node that uses your gateway as a tool, and a weekly summary of your checked claims.</li>
+<li><strong>Ablation:</strong> write <code>scripts/run_ablation.py</code> to run the golden set with each combination of flags (dense only, hybrid, hybrid plus rerank, plus web fallback). Record accuracy, RAGAS scores and latency for each in a table in <code>docs/results.md</code>.</li>
+<li><strong>Real users:</strong> share the Telegram bot or a link with 10 people. Add a thumbs up or down that sends <code>feedback.given</code>. Keep their feedback.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: (1) image claims: accept an image in POST /claims, extract the claim text with an Ollama vision model (config VISION_MODEL), then run the normal pipeline; (2) scripts/run_ablation.py that runs golden_set.csv for each flag combination and writes a markdown results table with accuracy, mean faithfulness and p50/p95 latency. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> send a screenshot of a claim and get a verdict. <code>docs/results.md</code> has a table with one row per configuration.</p>
+<p class="lab"><strong>Be able to explain:</strong> Which step improved accuracy most and why? Where did it get worse? What did your users say?</p>
+</div></details>
+<details class="card" id="day-14" open style="--pc:var(--green)"><summary class="band"><div class="bt"><div class="eyebrow">Day 14 · Ship</div><h2>Load test, CI and deployment</h2><div class="when">Tue 22 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> a measured load number, a CI pipeline, and something others can open.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li>Read the Locust quickstart (30 minutes).</li>
+<li>Write <code>loadtest/locustfile.py</code> that posts claims and polls results. Run:
+<code>locust -f loadtest/locustfile.py --headless -u 20 -r 2 -t 1m --host http://localhost:8000</code>
+Record p50, p95 and failure rate. Try a few user counts.</li>
+<li>Add <code>.github/workflows/ci.yml</code>: install dependencies, run <code>ruff check .</code>, run <code>pytest -q</code>, and <code>docker compose build</code>.</li>
+<li><strong>Deployment, honestly:</strong> the full stack (Kafka, RabbitMQ, Redis, Qdrant, Postgres, Ollama) will not fit a free host. Pick one of these and say which in the README:
+<ul>
+<li>a small public UI (for example on a Hugging Face Space) calling a lightweight mode, or</li>
+<li>the full stack running locally, shown through a recorded demo video, with CI proving it builds.</li>
+</ul>
+</li>
+<li>Build the 3-screen UI (submit, result, history) if you have not already.</li>
+</ol>
+<p class="lab only"><strong>Prompt for your agent</strong></p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Read CLAUDE.md and docs/design.md. Goal: (1) loadtest/locustfile.py that submits claims and polls /claims/{id}; (2) .github/workflows/ci.yml that installs deps, runs ruff and pytest, and builds the Docker images. Keep it simple. Plan first.
+</code></pre></div>
+<p class="lab"><strong>Check it works:</strong> the Locust report gives p95 latency and failures. The CI badge turns green on GitHub.</p>
+<p class="lab"><strong>Be able to explain:</strong> What does p95 mean? Where does the system bottleneck first, and how do you know? What does CI protect you from?</p>
+</div></details>
+<details class="card" id="day-15" open style="--pc:var(--green)"><summary class="band"><div class="bt"><div class="eyebrow">Day 15 · Ship</div><h2>Write-up, demo and resume</h2><div class="when">Wed 23 Dec</div></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p class="lab"><strong>Goal:</strong> make the work visible and defensible.</p>
+<p class="lab only"><strong>Steps</strong></p>
+<ol>
+<li><strong>README:</strong> one-paragraph pitch, the architecture diagram, a 3-command quickstart, the results table, a &quot;Known limits&quot; section (small local model, noisy judge, free-tier limits, partial deployment, scraping and proxies deliberately excluded) and links to the docs.</li>
+<li><strong>1-page engineering report:</strong> the problem, the design, the ablation table, the chaos test result, what failed and what you would do next.</li>
+<li><strong>2-minute demo video:</strong> 15 seconds pitch, 60 seconds live demo (text claim, screenshot claim, a cited verdict), 20 seconds architecture, 25 seconds results and one honest limitation.</li>
+<li><strong>Resume bullets (fill with measured numbers only):</strong>
+<ul>
+<li>Built a multimodal claim-verification system (LangGraph, Qdrant, Tavily, FastAPI) that checks text and screenshot claims against documents and the web, reaching <strong>[X]%</strong> accuracy on a <strong>[40]</strong>-claim hand-verified set.</li>
+<li>Improved faithfulness from <strong>[A]</strong> to <strong>[B]</strong> (RAGAS) with hybrid retrieval and reranking, at <strong>[N] ms</strong> p95 latency, validated by an ablation across <strong>[4]</strong> configurations.</li>
+<li>Designed an event-driven pipeline (RabbitMQ jobs, Kafka events, Redis cache) that processed <strong>[N]</strong> jobs through worker kills with no lost or duplicate results.</li>
+<li>Built an MCP server exposing the system to Claude Code, with human approval for writes, and a <strong>[X/20]</strong> test pass rate.</li>
+</ul>
+</li>
+<li><strong>Rehearse</strong> the walkthrough out loud, and answer these without notes:
+<ul>
+<li>Why both Kafka and RabbitMQ? (Be honest that part of the reason is learning.)</li>
+<li>What happens if a worker crashes mid-job?</li>
+<li>Why a deterministic router?</li>
+<li>How do you know your system is better than plain RAG? (Point to the ablation.)</li>
+<li>What would you change to scale to 100x the traffic?</li>
+<li>How does your MCP approval prevent a model from deleting data?</li>
+<li>Where does it fail, and why?</li>
+</ul>
+</li>
+</ol>
+<p class="lab"><strong>Check it works:</strong> a friend clones the repo, follows the README, and gets it running with no help from you.</p>
+</div></details>
+<details class="card" id="routine" open style="--pc:var(--green)"><summary class="band"><div class="bt"><div class="eyebrow">Every day</div><h2>Daily routine (about 8 hours total)</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Time</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>45 min</td>
+<td>Read that day's resources</td>
+</tr>
+<tr>
+<td>4 to 5 h</td>
+<td>Build with the loop from Part 0</td>
+</tr>
+<tr>
+<td>20 min</td>
+<td><code>LEARNINGS.md</code>: what it is, why it is here, what broke, what you would say in an interview</td>
+</tr>
+<tr>
+<td>1.5 h</td>
+<td>DSA, 2 problems</td>
+</tr>
+</tbody>
+</table></div>
+<p>If you fall behind, cut Kafka, then vision, then deployment. Keep RAGAS, the RabbitMQ worker, the chaos test and the MCP server.</p>
+</div></details>
+<div class="divider" id="part-a" style="--pc:var(--blue)"><span class="eyebrow">Part A</span><h2>The tool relay (which agent does what)</h2></div>
+<details class="card" id="a-1" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Part A</div><h2>Your tools and their jobs</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Job in this project</th>
+<th>Use it when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Claude Code</td>
+<td>Design, plans, reviewing diffs, hard bugs</td>
+<td>Start of each day, and anything that failed twice elsewhere</td>
+</tr>
+<tr>
+<td>Antigravity</td>
+<td>Building a whole feature from an approved plan</td>
+<td>Big chunks, such as &quot;add the RabbitMQ worker&quot;</td>
+</tr>
+<tr>
+<td>Gemini CLI</td>
+<td>Cheap terminal work: boilerplate, Dockerfiles, tests, explaining errors</td>
+<td>Daily workhorse and first fallback</td>
+</tr>
+<tr>
+<td>Cursor</td>
+<td>Small edits in the file you are looking at</td>
+<td>You already know which file to change</td>
+</tr>
+<tr>
+<td>Whisper Flow</td>
+<td>Dictating prompts, questions and LEARNINGS.md notes</td>
+<td>When typing is the slow part. Keep the prompt structure anyway</td>
+</tr>
+</tbody>
+</table></div>
+<p>Free limits change often. On the date this was written, Antigravity's free plan gave a weekly quota and weekly rate limit with no published numbers, and one model. Its page says limits depend on capacity and on how much work the agent does, and that they may change. Spend 10 minutes at the start of Day 1 checking the current limits of every tool, then fill this in:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>First choice</th>
+<th>Fallback 1</th>
+<th>Fallback 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Plans and design</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Building features</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Small edits</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Debugging</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+<tr>
+<td>Reviewing a diff</td>
+<td></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+</div></details>
+<details class="card" id="a-2" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Part A</div><h2>Extra agents on GitHub (open source, bring your own model or key)</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p>Useful when your main tools run out. They need a model: a free hosted API key (Gemini API, Groq) or a local model. A 3B model on your 4 GB GPU is weak for coding, so prefer a hosted free key for these.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>What it is</th>
+<th>Good for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aider</td>
+<td>Terminal pair programmer that commits each AI edit to Git, with diff and undo</td>
+<td>Small focused tasks and safe, reversible edits. A good fit for a beginner</td>
+</tr>
+<tr>
+<td>Cline</td>
+<td>VS Code agent that asks approval at each step</td>
+<td>Learning what the agent is doing, because you approve every action</td>
+</tr>
+<tr>
+<td>OpenCode</td>
+<td>Terminal, desktop and web agent that works with many model providers and MCP</td>
+<td>Switching models freely</td>
+</tr>
+<tr>
+<td>Continue</td>
+<td>VS Code and JetBrains extension with chat, edit and autocomplete</td>
+<td>Editor help without leaving the IDE</td>
+</tr>
+<tr>
+<td>Codex CLI</td>
+<td>OpenAI's open-source terminal agent</td>
+<td>If you have a ChatGPT login or an OpenAI key</td>
+</tr>
+<tr>
+<td>OpenHands</td>
+<td>Runs agent tasks inside a sandbox, with an SDK for custom setups</td>
+<td>Learning how sandboxed agents work (more setup)</td>
+</tr>
+<tr>
+<td>Kilo Code</td>
+<td>IDE extension with modes and review features</td>
+<td>A Cline-style alternative</td>
+</tr>
+</tbody>
+</table></div>
+<p>Roo Code, a popular Cline fork, reportedly ended its official extension and cloud service in May 2026, with community forks continuing. Check before you rely on it.</p>
+</div></details>
+<details class="card" id="a-3" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Part A</div><h2>What keeps the relay working</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><ol>
+<li><code>docs/design.md</code> is the only authority on architecture. Nobody redesigns mid-sprint.</li>
+<li>Keep one context file. Copy the content of <code>CLAUDE.md</code> into <code>GEMINI.md</code> and <code>AGENTS.md</code> too, because tools look for different names. In the first message to any tool say: &quot;Read CLAUDE.md and docs/design.md first.&quot;</li>
+<li>Git is the handoff. Commit after every working step with a clear message.</li>
+<li>One tool edits at a time. If you must use two, give each its own git branch.</li>
+<li>Tests and <code>ruff</code> are the shared referee. Different models write in different styles, and passing tests are what count.</li>
+<li>A different tool reviews each piece: paste the diff and ask &quot;find bugs and anything that breaks the CLAUDE.md rules.&quot;</li>
+<li>Never paste secrets. Keep keys in <code>.env</code>, keep <code>.env</code> in <code>.gitignore</code>, and check each tool's data policy if it matters to you.</li>
+</ol>
+</div></details>
+<details class="card" id="a-4" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Part A</div><h2>When a tool hits its limit mid-task</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p>Send the current tool this, then commit and open the next tool:</p>
+<div class="code"><button class="copy" type="button">Copy</button><pre><code>Update the Status section of CLAUDE.md: what is done and working, what is failing (with the exact error), the next step, and the files I touched. Do not change anything else.
+</code></pre></div>
+<p>Next tool's first message: &quot;Read CLAUDE.md and docs/design.md. Continue from the Status section. Plan first.&quot;</p>
+</div></details>
+<details class="card" id="a-5" open style="--pc:var(--blue)"><summary class="band"><div class="bt"><div class="eyebrow">Part A</div><h2>A daily rhythm</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><ol>
+<li>Morning (Claude Code): read the day's entry here, get a plan, trim it to today's goal.</li>
+<li>Build (Antigravity or Gemini CLI): give it the approved plan, run the code, read the diff, commit.</li>
+<li>Small fixes (Cursor): rename, tweak and tidy.</li>
+<li>Stuck: give the failing command and error to Gemini first. After two failed tries, take it to Claude Code.</li>
+<li>Evening: dictate your LEARNINGS.md notes with Whisper Flow, then ask any tool to turn them into five clean lines.</li>
+</ol>
+</div></details>
+<div class="divider" id="part-b" style="--pc:var(--violet)"><span class="eyebrow">Part B</span><h2>The tech map and how to learn it</h2></div>
+<details class="card" id="b-1" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>1. Agent and LLM frameworks</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LangGraph</td>
+<td>Stateful agent graphs with branching and loops</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>LlamaIndex</td>
+<td>Data ingestion and retrieval toolkit for LLM apps</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>PydanticAI</td>
+<td>Type-safe agents with validated structured outputs</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>DSPy</td>
+<td>Treats prompts as programs that can be optimized against a metric</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>CrewAI, AutoGen</td>
+<td>Multi-agent orchestration frameworks</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>OpenAI Agents SDK, Claude Agent SDK</td>
+<td>Vendor SDKs for building agents</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+</tbody>
+</table></div>
+</div></details>
+<details class="card" id="b-2" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>2. Retrieval, vector databases and graphs</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Qdrant</td>
+<td>Vector database</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>BM25 and rerankers (bge-reranker)</td>
+<td>Keyword search and result reranking</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>pgvector</td>
+<td>Vector search inside Postgres, handy when you already run Postgres</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Chroma, FAISS</td>
+<td>Lightweight local vector stores</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Weaviate, Milvus</td>
+<td>Larger vector databases</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Neo4j and GraphRAG</td>
+<td>Graph database and retrieval over entity graphs</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Graphiti</td>
+<td>Open-source Python framework (Apache-2.0) that builds temporal knowledge graphs for agents. It adds new data incrementally and marks old facts as no longer valid instead of deleting them. Supports Neo4j, FalkorDB and Amazon Neptune. Smaller models may produce schema errors, which matters on your 4 GB GPU</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>LightRAG</td>
+<td>Graph-style RAG that your internship resume already mentions</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>&quot;Graphine&quot; in your message: I assumed you meant Graphiti or graph databases generally. Tell me if you meant something else.</p>
+<p>A good Tier 2 project: add Graphiti to Research Verifier so claims about the same entity over time (&quot;hostel fee in 2025 versus 2026&quot;) are tracked as changing facts.</p>
+</div></details>
+<details class="card" id="b-3" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>3. Running models</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ollama</td>
+<td>Simple local model runner</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>Hugging Face Transformers and sentence-transformers</td>
+<td>Model loading and embeddings</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>llama.cpp and LM Studio</td>
+<td>Lower-level and GUI local runners</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>vLLM</td>
+<td>High-throughput model serving on GPU servers</td>
+<td><span class="tier t2">Tier 2</span> (concepts), 3 (hands-on, needs a bigger GPU)</td>
+</tr>
+<tr>
+<td>ONNX Runtime</td>
+<td>Fast CPU and edge inference (as on your Palm Vein project)</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>LoRA, PEFT, TRL, Unsloth</td>
+<td>Fine-tuning methods and libraries, usable in free Colab</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>OCR (Tesseract, PaddleOCR)</td>
+<td>Extract text from images. For screenshot claims, try OCR first and a vision model second, since it uses far less VRAM</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Whisper</td>
+<td>Speech to text</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+</tbody>
+</table></div>
+</div></details>
+<details class="card" id="b-4" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>4. Evaluation and observability</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RAGAS</td>
+<td>RAG metrics (faithfulness, context precision)</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>DeepEval, promptfoo</td>
+<td>Test-style evaluation for LLM apps</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Langfuse, Arize Phoenix, LangSmith</td>
+<td>Tracing and monitoring LLM calls</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>OpenTelemetry, Prometheus, Grafana</td>
+<td>General tracing, metrics and dashboards</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>A strong Tier 2 move is to add Langfuse or Phoenix tracing to Research Verifier and show a trace screenshot in your README.</p>
+</div></details>
+<details class="card" id="b-5" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>5. Messaging, data and infrastructure</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Redis, RabbitMQ, Kafka, Postgres, Docker Compose</td>
+<td>Your sprint stack</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>GitHub Actions</td>
+<td>CI</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>Celery</td>
+<td>Python task queue (often over RabbitMQ or Redis)</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Temporal</td>
+<td>Durable workflows with retries and state</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Airflow, Prefect</td>
+<td>Scheduled data pipelines</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>NATS</td>
+<td>Lightweight messaging</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Kubernetes, Terraform</td>
+<td>Orchestration and infrastructure as code</td>
+<td><span class="tier t3">Tier 3</span> (after Docker is solid)</td>
+</tr>
+<tr>
+<td>AWS basics (EC2, S3, IAM)</td>
+<td>Cloud fundamentals for service companies</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+</tbody>
+</table></div>
+</div></details>
+<details class="card" id="b-6" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>6. Sandboxes (running untrusted or AI-written code safely)</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><p>A sandbox runs code in an isolated environment so a mistake or attack cannot touch your machine. Agents that write and run code need one.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Notes</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Docker with limits</td>
+<td>Run code with <code>docker run --rm --network none --memory 256m --cpus 0.5 &lt;image&gt; &lt;command&gt;</code>. Free and the best way to learn the idea</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>E2B</td>
+<td>Hosted Firecracker microVM sandboxes with an SDK, popular for prototypes</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Vercel Sandbox</td>
+<td>Firecracker-based, billed through Vercel, short-lived runs</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Modal</td>
+<td>Serverless compute with sandboxes, strong for GPU and long jobs</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Daytona</td>
+<td>Full dev workspaces, good for agents that work on a repo and open PRs</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>OpenHands</td>
+<td>Agent that runs tasks in a sandbox</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>Optional stretch for Research Verifier after the sprint: add a &quot;calculate&quot; tool that runs model-written Python in a locked-down Docker container with no network, and test that it cannot read your files.</p>
+</div></details>
+<details class="card" id="b-7" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>7. UI</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>What it does</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Streamlit or Gradio</td>
+<td>Fastest way to a working UI in Python. Gradio fits Hugging Face Spaces</td>
+<td><span class="tier t1">Tier 1</span> (pick one for your UI)</td>
+</tr>
+<tr>
+<td>Chainlit</td>
+<td>Chat-style UI built for LLM apps</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>React with Next.js</td>
+<td>Full frontend. You already have this skill</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Tailwind CSS and shadcn/ui</td>
+<td>Styling and a clean component set</td>
+<td><span class="tier t2">Tier 2</span></td>
+</tr>
+<tr>
+<td>Vercel AI SDK</td>
+<td>Streaming chat UI helpers for JavaScript</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>v0, Lovable, Bolt</td>
+<td>AI tools that generate UI from a description, useful for fast mockups</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Figma</td>
+<td>Design and wireframes</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+</tbody>
+</table></div>
+<p>For the sprint, build the 3-screen UI in Streamlit or Gradio so UI work costs one day, not three. Your resume already shows React.</p>
+</div></details>
+<details class="card" id="b-8" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>8. Protocols and safety</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Topic</th>
+<th>What to know</th>
+<th>Tier</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MCP</td>
+<td>Standard way to expose tools to agents (in your sprint)</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>A2A</td>
+<td>Protocol for agents talking to agents (already on your resume, so be ready to explain it)</td>
+<td><span class="tier t3">Tier 3</span></td>
+</tr>
+<tr>
+<td>Function calling and structured output</td>
+<td>How models call tools reliably</td>
+<td><span class="tier t1">Tier 1</span></td>
+</tr>
+<tr>
+<td>Prompt injection and least privilege</td>
+<td>Text from the web or a document can try to hijack the agent. Give tools the minimum power and gate writes behind approval</td>
+<td><span class="tier t1">Tier 1</span> (your MCP approval design)</td>
+</tr>
+</tbody>
+</table></div>
+</div></details>
+<details class="card" id="b-9" open style="--pc:var(--violet)"><summary class="band"><div class="bt"><div class="eyebrow">Part B</div><h2>9. A 90-day order after the sprint</h2></div><span class="chev" aria-hidden="true"></span></summary><div class="body"><div class="tw"><table>
+<thead>
+<tr>
+<th>Weeks</th>
+<th>Focus</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Sprint (15 days)</td>
+<td>Research Verifier, Tier 1</td>
+<td>Live demo, repo, resume bullets</td>
+</tr>
+<tr>
+<td>3 to 4</td>
+<td>Observability and evaluation: Langfuse or Phoenix, DeepEval</td>
+<td>Traces and a test suite in the repo</td>
+</tr>
+<tr>
+<td>5 to 6</td>
+<td>Graph layer: Graphiti or Neo4j</td>
+<td>Temporal fact tracking added to the project</td>
+</tr>
+<tr>
+<td>7 to 8</td>
+<td>Fine-tuning: LoRA on a small model in Colab</td>
+<td>A small fine-tuned model with before and after metrics</td>
+</tr>
+<tr>
+<td>9 to 10</td>
+<td>Serving and sandbox: ONNX or llama.cpp, Docker code sandbox</td>
+<td>Faster local inference and a safe code tool</td>
+</tr>
+<tr>
+<td>11 to 12</td>
+<td>Interview preparation: DSA, system design, project walkthroughs</td>
+<td>Mock interviews</td>
+</tr>
+</tbody>
+</table></div>
+<p>Keep DSA going the whole time, 2 problems a day.</p>
+</div></details>
+</div>
+
+<script>
+(function(){
+  document.querySelectorAll('.copy').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var pre = btn.parentNode.querySelector('pre');
+      var text = pre ? pre.textContent : '';
+      function done(ok){
+        btn.textContent = ok ? 'Copied' : 'Press Ctrl+C';
+        setTimeout(function(){ btn.textContent = 'Copy'; }, 1600);
+      }
+      function fallback(){
+        try {
+          var r = document.createRange(); r.selectNodeContents(pre);
+          var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+        } catch (e) {}
+        done(false);
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function(){ done(true); }, fallback);
+        } else { fallback(); }
+      } catch (e) { fallback(); }
+    });
+  });
+  document.querySelectorAll('[data-go]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var el = document.getElementById(b.getAttribute('data-go'));
+      if (!el) return;
+      if (el.tagName === 'DETAILS') el.open = true;
+      el.scrollIntoView({behavior: 'smooth', block: 'start'});
+    });
+  });
+  function setAll(open){ document.querySelectorAll('details.card').forEach(function(d){ d.open = open; }); }
+  document.getElementById('collapse').addEventListener('click', function(){ setAll(false); });
+  document.getElementById('expand').addEventListener('click', function(){ setAll(true); });
+})();
+</script>

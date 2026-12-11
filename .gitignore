@@ -1,0 +1,44 @@
+# Actual environment files (never commit)
+.env
+.env.*
+!.env.example
+
+# Secrets
+*.key
+*.pem
+*.crt
+*.p12
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# Local Docker data
+docker-compose.override.yml
+.volumes/
+
+# Local agent settings
+.claude/settings.local.json
+.cursor/
+.vscode/settings.json
+
+# Logs
+*.log
+
+# Keep private or copyrighted documents out of git
+data/*
+!data/.gitkeep
+
+# Keep local research documents private
+/data/*
+!/data/.gitkeep
