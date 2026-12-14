@@ -158,3 +158,44 @@ Per Master Playbook v3.0 checklist:
 2. **Validate golden dataset** — Install pdfplumber on Day 4, verify 10 claims against PDFs
 3. **Day 2 kickoff** — Start n8n runtime validation, build Groq extraction workflow
 4. **Provider quota check** — Verify Groq, Tavily, OpenAlex free-tier limits
+## Day 2 - n8n and Groq Integration
+
+### Implementation
+- n8n installed and running locally through Docker.
+- Groq Header Auth credential configured.
+- Model: openai/gpt-oss-20b.
+- Manual claim extraction workflow implemented.
+- Input validation and structured JSON validation implemented.
+- Maximum 5 claims and 10000 input characters.
+- Workflow exported to workflows/claim_extraction.json.
+
+### Test Results
+- Normal factual claims: 3/3 extracted - PASS.
+- Facts and opinions: 2 factual claims - PASS.
+- Claim limit: 5 claims from 6 - PASS.
+- No factual claims: empty array - PASS.
+- Empty input and malformed JSON tests: user reports completed.
+
+### Learning Backlog
+- [ ] n8n architecture, nodes and workflow execution.
+- [ ] HTTP methods, headers and request bodies.
+- [ ] REST APIs and Bearer authentication.
+- [ ] Groq API and LLM inference.
+- [ ] System prompts and user prompts.
+- [ ] Temperature and token limits.
+- [ ] JSON serialization and parsing.
+- [ ] JavaScript expressions and optional chaining.
+- [ ] Input validation and error handling.
+- [ ] Structured LLM output validation.
+- [ ] Workflow export and credential security.
+
+### Limitations
+- Exact Groq free-tier quotas remain unverified.
+- Workflow is manually triggered; backend integration pending.
+- Exported credentials must be configured on another instance.
+- n8n image version pinning remains pending.
+- Golden dataset source validation deferred to Day 4.
+
+### Next Milestone
+Day 3 - FastAPI backend, PostgreSQL persistence,
+claim review and approval endpoints, Dockerfile and tests.
