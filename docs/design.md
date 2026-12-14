@@ -78,7 +78,7 @@ navigation.
 - Competitor scraping and residential proxies.
 - Kubernetes and model fine-tuning.
 
-n8n automation is an optional extension, not a core dependency.
+n8n is a mandatory final deliverable, independently runnable. Handles claim extraction automation on Day 2.
 
 
 
@@ -131,7 +131,7 @@ n8n automation is an optional extension, not a core dependency.
 
 | Tool | Job |
 |---|---|
-| Groq | Hosted LLM for claim extraction, evidence classification and verdict generation |
+| Groq | Hosted LLM (openai/gpt-oss-20b) for claim extraction, evidence classification and verdict generation |
 | llm_client.py | Common LLM interface with configurable provider and model |
 | LangGraph | Claim verification workflow with bounded evidence retrieval |
 | Qdrant | Semantic search across uploaded reference documents |
@@ -142,10 +142,10 @@ n8n automation is an optional extension, not a core dependency.
 | PostgreSQL | Persistent submissions, claims, verdicts, sources and evaluation scores |
 | Redis | Caching, rate limiting and job status |
 | RabbitMQ | Background jobs: ingest.jobs, claim.extract, claim.verify, eval.jobs |
-| Kafka | Replayable events: claim.submitted, verdict.issued, feedback.given |
+| Kafka | Mandatory final deliverable (independently runnable); replayable domain events: claim.submitted, verdict.issued, feedback.given |
 | RAGAS | Faithfulness and context precision evaluation |
 | MCP server | External AI tool integration with human-approved writes |
-| n8n | Optional automation and research summaries |
+| n8n | Mandatory final deliverable (independently runnable); claim extraction automation, research summaries |
 | Docker Compose | Reproducible multi-service environment |
 | GitHub Actions | Automated testing and continuous integration |
 | Locust | Load testing and latency measurement |
@@ -364,9 +364,9 @@ Do not assign arbitrary source credibility percentages.
 - feedback.given:
   key=verdict_id, partitions=1, retention=90d
 
-Kafka is optional during core development.
+Kafka is a mandatory final deliverable, independently runnable. Handles async domain events, consumer groups, and replay.
 
-Verification and evaluation must work without Kafka.
+Verification and evaluation must work without Kafka. The eval-worker consumes RabbitMQ `eval.jobs` directly; Kafka `verdict.issued` is an independent optional event stream. No duplicate evaluation jobs.
 
 ## RabbitMQ Topology
 
@@ -544,14 +544,17 @@ Persistent resource endpoints expose job progress.
 
 Development hardware:
 
-- Windows with WSL2.
-- 8 GB RAM.
-- NVIDIA GPU with 4 GB VRAM.
+- Windows 11 with WSL2.
+- 16 GB host RAM.
+- Docker: ~7.38 GiB memory capacity (previously measured).
+- GPU: RTX 2050 with 4 GB VRAM.
 - Limited disk space.
 
-Use hosted LLM APIs and CPU-based embeddings.
+Use hosted LLM APIs (Groq primary, model: openai/gpt-oss-20b) and CPU-based embeddings.
 
-Run services selectively using Docker Compose profiles.
+Ollama local LLM and vision features are deferred.
+
+Run services selectively using Docker Compose profiles (proposed, not yet implemented).
 
 Measure actual memory usage before attempting the full stack.
 

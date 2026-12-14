@@ -120,3 +120,21 @@ This decision supersedes conflicting earlier scope decisions.
 - Final deadline: December 23.
 - No fabricated metrics or unauthorized proxy rotation.
 
+## 15. Hardware Specification Update - 2026-12-14
+
+**Context**: Actual host hardware is 16 GB RAM (not 8 GB), Docker measured capacity ~7.38 GiB, GPU RTX 2050 4GB VRAM.
+**Decision**: Update all documentation to reflect actual hardware. The 8 GB constraint in Decision 8 is superseded.
+**Consequence**: More headroom for concurrent services; profiles still recommended for resource management.
+
+## 16. n8n and Kafka: Mandatory Final Deliverables - 2026-12-14
+
+**Context**: Master Playbook v3.0 and Decision 14 require Kafka and n8n as required sprint deliverables. Decision 9 stated "Keep n8n optional" — superseded.
+**Decision**: Both n8n and Kafka are mandatory final deliverables, independently runnable to manage Docker memory. n8n handles claim extraction automation (Day 2). Kafka handles async domain events, consumer groups, replay (Day 10). Evaluation path remains RabbitMQ `eval.jobs` direct; Kafka independent; no duplicate eval jobs.
+**Consequence**: design.md updated; docker-compose.yml adds Kafka on Day 10; profiles implemented when services require them.
+
+## 17. Groq Model Specification - 2026-12-14
+
+**Context**: .env.example specifies GROQ_MODEL=openai/gpt-oss-20b.
+**Decision**: Record Groq model as openai/gpt-oss-20b in all documentation.
+**Consequence**: Consistent model reference across CLAUDE.md, design.md, decisions.md.
+

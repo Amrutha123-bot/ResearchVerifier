@@ -42,8 +42,9 @@ Qdrant, Groq, LangGraph, Hugging Face sentence-transformers,
 Tavily, OpenAlex, RAGAS, MCP Python SDK, Docker Compose,
 GitHub Actions and Locust.
 
-Kafka and n8n are independently selectable.
-n8n is optional.
+Kafka and n8n are mandatory final deliverables, independently runnable.
+Groq is the primary LLM provider (model: openai/gpt-oss-20b).
+Ollama and vision features are deferred.
 
 ## Services
 
@@ -79,6 +80,7 @@ n8n is optional.
 - Enforce configurable claim and search budgets.
 - Require explicit approval for MCP writes.
 - Keep verification independent of Kafka.
+- Preserve direct RabbitMQ `eval.jobs` path for evaluation; Kafka failure must not prevent core verification or evaluation.
 - Do not expose the unauthenticated MVP publicly.
 - Record only measured results.
 - Do not expand beyond the approved sprint scope.
@@ -87,47 +89,38 @@ n8n is optional.
 
 1. docs/design.md: current approved technical design.
 2. docs/decisions.md: architecture decisions and changes.
-3. docs/playbook.md: original daily implementation plan.
+3. docs/playbook.md: Master Playbook v3.0 (authoritative daily plan).
 4. docs/handoff.md: original project reference.
+5. docs/progress.md: progress tracking and learning backlogs.
 
 The approved A+ scope supersedes conflicting original
 requirements in the playbook and handoff.
 
 ## Status
 
-Day 1 in progress.
+Day 1 completion in progress (documentation and validation pending).
 
-Completed:
+Completed (verified):
 - Development environment setup.
 - Docker verification.
 - Hosted Groq connectivity test.
 - Repository scaffolding.
 - A+ scope and architecture design.
-
-Pending:
-- Documentation consistency verification.
-- UI wireframes.
-- Reference document selection.
-- Initial golden dataset.
-- Provider quota verification.
-- Learning notes and first commit.
-
-Application implementation has not started.
-
-## Day 1 Completion Record
-
-Completed:
-- Environment setup and Docker connectivity.
-- Repository structure and architecture design.
-- Finalized project scope and UI design.
 - Groq, Tavily and OpenAlex connectivity tests.
 - Secure API credential configuration.
-- Golden dataset: 10 approved and structurally validated claims.
+- Golden dataset: 10 structurally validated claims (source validation pending Day 4).
 - Learning notes updated.
 
 Deferred:
 - Docker theoretical understanding checks.
 - Account-specific provider quota confirmation.
 - Ollama hardware feasibility testing.
+- Golden dataset source validation (pdfplumber unavailable).
 
-Next: Day 2 - Docker Compose infrastructure.
+Next: Day 2 - n8n runtime validation and Groq workflow.
+
+## Hardware
+
+Host: 16 GB RAM, Windows 11 with WSL2.
+Docker: ~7.38 GiB memory capacity (previously measured).
+GPU: RTX 2050 with 4 GB VRAM.

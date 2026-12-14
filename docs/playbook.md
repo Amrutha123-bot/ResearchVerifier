@@ -1,3 +1,189 @@
+# Research Verifier - Master Playbook v3.0
+
+Updated: 2026-12-14
+Status: Active
+
+## Approved Scope
+
+Primary project: General-purpose AI claim verification.
+Secondary project: Competitor Intelligence (archived).
+Budget: Free resources only.
+Input: Text and PDF.
+Output: Evidence-backed verdicts and cited reports.
+
+## Mandatory Development Rules
+
+- This revision overrides conflicting instructions below.
+- docs/design.md defines the system architecture.
+- docs/progress.md tracks progress and learning backlogs.
+- Use Groq as the primary LLM provider.
+- Retain Kafka, RabbitMQ, Redis, RAGAS, MCP and n8n.
+- Use Qdrant, Hugging Face, Tavily and OpenAlex.
+- Use FastAPI, PostgreSQL, Pydantic and SQLAlchemy.
+- Use LangGraph, Docker, Streamlit, Pytest and Locust.
+- Include GitHub Actions for continuous integration.
+- No unauthorized scraping or paid proxies.
+- No secrets in Git.
+- No fabricated metrics or citations.
+- Approve plans before implementing code.
+- Build and test incrementally.
+- Commit each working milestone.
+- Record conceptual learning separately.
+- Prioritize semester preparation.
+- Avoid unnecessary scope changes.
+
+## Master Implementation Checklist
+
+### Day 1 - Foundation
+- [x] Development environment
+- [x] Git repository
+- [x] Groq connectivity
+- [x] Tavily connectivity
+- [x] OpenAlex initial connectivity
+- [x] PostgreSQL independent test
+- [x] Redis independent test
+- [x] RabbitMQ independent test
+- [x] Qdrant independent test
+- [x] FastAPI dependency health test
+- [x] Original architecture drafted
+- [x] Competitor intelligence documents archived
+- [x] Original golden dataset restored
+- [x] n8n Compose configuration present
+- [ ] Finalize active documentation
+- [ ] Record progress and learning backlogs
+- [ ] Validate golden dataset
+- [ ] Final Day 1 commit
+
+### Day 2 - n8n and Groq
+- [ ] Start and validate n8n
+- [ ] Configure Groq credentials securely
+- [ ] Build claim extraction workflow
+- [ ] Define structured JSON output
+- [ ] Test three sample inputs
+- [ ] Test invalid input and malformed output
+- [ ] Export workflow without secrets
+
+### Day 3 - FastAPI and PostgreSQL
+- [ ] Database models and schemas
+- [ ] Persistent submissions and claims
+- [ ] Claim review and approval endpoints
+- [ ] Results and job status endpoints
+- [ ] Gateway Dockerfile
+- [ ] API and database tests
+
+### Day 4 - Evidence Collection
+- [ ] PDF text extraction
+- [ ] Page-level source metadata
+- [ ] Tavily web retrieval
+- [ ] OpenAlex academic retrieval
+- [ ] Source permissions and validation
+- [ ] Expand golden dataset to 20 facts
+
+### Day 5 - Qdrant and RAG
+- [ ] Document chunking
+- [ ] Hugging Face embeddings
+- [ ] Vector indexing
+- [ ] Semantic retrieval and metadata filters
+- [ ] Retrieval quality tests
+- [ ] Expand golden dataset to 30 facts
+
+### Day 6 - LangGraph Agent
+- [ ] Agent state and conditional routing
+- [ ] Document, web and academic tools
+- [ ] Bounded evidence retrieval
+- [ ] Supported, refuted and insufficient verdicts
+- [ ] Contradiction detection
+- [ ] Structured citations
+- [ ] Baseline evaluation
+- [ ] Expand golden dataset to 40 facts
+- [ ] Reserve 10 facts as held-out evaluation data
+
+### Day 7 - Redis
+- [ ] Application caching
+- [ ] Cache invalidation
+- [ ] Rate limiting
+- [ ] Job status tracking
+- [ ] Cached versus uncached latency
+
+### Day 8 - RabbitMQ
+- [ ] Asynchronous ingestion jobs
+- [ ] Asynchronous extraction and verification
+- [ ] Durable queues and persistent messages
+- [ ] Manual acknowledgements
+- [ ] Idempotent workers
+- [ ] End-to-end asynchronous workflow
+
+### Day 9 - Failure Recovery
+- [ ] Bounded retries and exponential backoff
+- [ ] Dead-letter queues
+- [ ] Worker crash and restart tests
+- [ ] Duplicate delivery tests
+- [ ] Provider failure and rate-limit tests
+
+### Day 10 - Kafka
+- [ ] Kafka broker
+- [ ] Claim, verdict and feedback events
+- [ ] Producers and consumers
+- [ ] Consumer groups and offsets
+- [ ] Event replay demonstration
+- [ ] Core verification survives Kafka failure
+
+### Day 11 - RAGAS
+- [ ] Background evaluation worker
+- [ ] Faithfulness evaluation
+- [ ] Context precision evaluation
+- [ ] Golden dataset accuracy
+- [ ] Evaluation metrics endpoint
+- [ ] Kafka evaluation event analytics and replay; preserve direct RabbitMQ eval.jobs without duplicate evaluation jobs
+- [ ] Judge model and evaluation limitations
+
+### Day 12 - MCP
+- [ ] Read-only research tools
+- [ ] Pending write operations
+- [ ] Human approval and rejection
+- [ ] Audit logs
+- [ ] Approximately 20 tool tests
+- [ ] Actual measured pass rate
+
+### Day 13 - Optimization
+- [ ] Dense retrieval baseline
+- [ ] Hybrid retrieval experiment
+- [ ] Reranking experiment
+- [ ] Ablation studies
+- [ ] Accuracy and latency comparison
+
+### Day 14 - Application and Testing
+- [ ] Streamlit interface
+- [ ] Text and PDF submission
+- [ ] Claim review
+- [ ] Verdict and evidence display
+- [ ] History and evaluation display
+- [ ] Report export
+- [ ] Locust load testing
+- [ ] GitHub Actions
+- [ ] Reproducible Docker setup
+
+### Day 15 - Final Delivery
+- [ ] Final end-to-end validation
+- [ ] Measured results
+- [ ] Architecture documentation
+- [ ] README and quickstart
+- [ ] Demonstration video
+- [ ] Resume project description
+- [ ] Interview preparation
+- [ ] Document remaining limitations
+
+## Completion Rules
+
+Track implementation, validation and learning separately.
+Independent connectivity tests do not establish full integration.
+Unfinished tasks remain recorded until completed.
+The original detailed playbook below is retained for reference.
+Where instructions conflict, this revision and the active design
+take precedence. Resolve remaining conflicts before implementation.
+
+---
+
 # Research Verifier: Step-by-Step Playbook
 
 How to build the whole project with a coding agent doing most of the typing while you drive, check and learn. Save this as `docs/playbook.md`. It works with Claude Code, Gemini CLI, Copilot, Cursor or any other agent, so you can switch tools when a limit runs out.
