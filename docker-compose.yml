@@ -1,0 +1,109 @@
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rv-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: verifier
+
+    ports:
+      - "127.0.0.1:5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d verifier"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - verifier_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: rv-redis
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:6379:6379"
+
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - verifier_network
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: rv-rabbitmq
+    restart: unless-stopped
+
+    environment:
+      RABBITMQ_DEFAULT_USER: verifier
+      RABBITMQ_DEFAULT_PASS: verifier_dev
+
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+    networks:
+      - verifier_network
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    container_name: rv-qdrant
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+    networks:
+      - verifier_network
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: rv-n8n
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5678:5678"
+    environment:
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - verifier_network
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  qdrant_data:
+  n8n_data:
+
+networks:
+  verifier_network:
+    driver: bridge

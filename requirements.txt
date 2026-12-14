@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+python-dotenv
+pydantic-settings
+psycopg[binary]
+redis
+pika
+qdrant-client==1.15.1
+groq
+httpx
+tavily-python
+requests
