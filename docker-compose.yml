@@ -98,6 +98,34 @@ services:
       - n8n_data:/home/node/.n8n
     networks:
       - verifier_network
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: rv-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/verifier
+      REDIS_URL: redis://redis:6379/0
+      RABBITMQ_URL: amqp://verifier:verifier_dev@rabbitmq:5672/
+      KAFKA_BOOTSTRAP: kafka:9092
+      QDRANT_URL: http://qdrant:6333
+      ENABLE_KAFKA: "false"
+      ENABLE_EVALUATION: "false"
+      MAX_CLAIMS_PER_SUBMISSION: "${MAX_CLAIMS_PER_SUBMISSION:-5}"
+    networks:
+      - verifier_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
 volumes:
   postgres_data:
   rabbitmq_data:

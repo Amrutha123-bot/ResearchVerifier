@@ -196,6 +196,104 @@ Per Master Playbook v3.0 checklist:
 - n8n image version pinning remains pending.
 - Golden dataset source validation deferred to Day 4.
 
+---
+
+## Day 3 - FastAPI Backend and PostgreSQL Persistence
+
+**Date:** 2026-12-16
+
+### Implementation
+- Implemented SQLAlchemy database engine and session management.
+- Implemented nine PostgreSQL database models.
+- Added UUID identifiers, enums, foreign keys, indexes and relationships.
+- Implemented Pydantic request and response schemas.
+- Implemented FastAPI application factory and lifespan management.
+- Implemented submission creation and retrieval.
+- Implemented manual claim creation, editing, exclusion and restoration.
+- Implemented claim approval with atomic transactions and idempotency.
+- Implemented latest verdict and evidence retrieval.
+- Enforced maximum claim count and input validation.
+- Added isolated PostgreSQL test database with transaction rollback.
+- Implemented Docker gateway with non-root execution.
+- Optimized Docker dependency layer caching.
+- Increased package download timeout and retry configuration.
+
+### API Endpoints Implemented
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | / | API information |
+| GET | /health | Infrastructure health |
+| POST | /submissions | Create submission |
+| GET | /submissions/{id} | Retrieve submission and claims |
+| POST | /submissions/{id}/claims | Create manual claims |
+| PATCH | /claims/{id} | Edit, exclude or restore claim |
+| GET | /claims/{id} | Retrieve claim, latest verdict and evidence |
+| POST | /submissions/{id}/verify | Approve selected claims |
+
+### Test Results
+
+| Metric | Result |
+|---|---|
+| Database and schema tests | 52 passed |
+| API integration tests | 45 passed |
+| Full regression suite | 97 passed |
+| Failed tests | 0 |
+| Warnings | 1 |
+| Full regression execution time | 4.17 seconds |
+| Test success rate | 100% |
+| Successful Docker build time | 131.8 seconds |
+| Running Compose containers | 6 |
+| Live health endpoint | HTTP 200 OK |
+
+### Infrastructure Verification
+- PostgreSQL: Healthy.
+- Redis: Healthy.
+- RabbitMQ: Healthy.
+- Qdrant: Healthy.
+- FastAPI gateway: Running and responding.
+- n8n: Running.
+
+### Problems Encountered and Resolved
+- Invalid foreign-key test data.
+- Duplicate foreign-key tests.
+- Test database isolation issues.
+- Application lifespan and test initialization issues.
+- Claim approval transaction and idempotency issues.
+- Docker package download timeout.
+- Inefficient Docker dependency layer ordering.
+
+### Learning Backlog
+- [ ] SQLAlchemy ORM internals.
+- [ ] Database connection pooling.
+- [ ] PostgreSQL relationships and indexes.
+- [ ] UUID identifiers.
+- [ ] Pydantic validation and serialization.
+- [ ] FastAPI dependency injection.
+- [ ] Application lifecycle management.
+- [ ] REST API design and HTTP status codes.
+- [ ] Database transactions and rollback.
+- [ ] Atomicity and idempotency.
+- [ ] Row-level locking and concurrency.
+- [ ] Pytest fixtures and integration testing.
+- [ ] Test database isolation and savepoints.
+- [ ] Docker layer caching and build optimization.
+
+### Limitations and Pending Work
+- Starlette/httpx dependency deprecation warning remains.
+- Concurrent request behaviour has not been tested directly.
+- PDF ingestion and extraction are not implemented.
+- Claim extraction workflow is not yet integrated with the backend.
+- Claim approval does not yet dispatch verification jobs.
+- Actual AI verdict generation and evidence retrieval remain pending.
+- Provider-specific free-tier quotas remain unverified.
+- Golden dataset source validation remains pending.
+- Dependency version pinning and Compose profiles require further work.
+
 ### Next Milestone
-Day 3 - FastAPI backend, PostgreSQL persistence,
-claim review and approval endpoints, Dockerfile and tests.
+
+Day 4 - PDF processing, document ingestion, page-level metadata, Tavily and OpenAlex integration, and golden dataset source validation.
+
+### Checkpoint Status
+
+Technical implementation and validation completed. Final Git review and commit pending.

@@ -37,3 +37,16 @@ POSTGRES_URL = service_url("POSTGRES_URL", "postgres")
 REDIS_URL = service_url("REDIS_URL", "redis")
 RABBITMQ_URL = service_url("RABBITMQ_URL", "rabbitmq")
 QDRANT_URL = service_url("QDRANT_URL", "qdrant")
+
+raw_max = os.environ.get("MAX_CLAIMS_PER_SUBMISSION", "5")
+try:
+    MAX_CLAIMS_PER_SUBMISSION = int(raw_max)
+except (ValueError, TypeError):
+    raise RuntimeError(
+        f"MAX_CLAIMS_PER_SUBMISSION must be a positive integer, got '{raw_max}'"
+    )
+
+if MAX_CLAIMS_PER_SUBMISSION < 1:
+    raise RuntimeError(
+        f"MAX_CLAIMS_PER_SUBMISSION must be a positive integer, got {MAX_CLAIMS_PER_SUBMISSION}"
+    )

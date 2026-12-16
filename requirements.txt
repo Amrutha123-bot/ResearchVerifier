@@ -10,3 +10,5 @@ groq
 httpx
 tavily-python
 requests
+sqlalchemy
+pytest
