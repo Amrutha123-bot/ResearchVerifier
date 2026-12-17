@@ -42,3 +42,6 @@ data/*
 # Keep local research documents private
 /data/*
 !/data/.gitkeep
+
+# Track the curated golden evaluation dataset
+!/data/golden_set.csv
