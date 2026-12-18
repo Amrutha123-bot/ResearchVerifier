@@ -120,7 +120,11 @@ Per Master Playbook v3.0 checklist:
 | Host RAM | 16 GB | 2026-12-14 | System specification |
 | GPU VRAM | 4 GB | 2026-12-14 | RTX 2050 |
 | Groq model | openai/gpt-oss-20b | 2026-12-09 | Free tier tested |
-| Golden dataset size | 10 claims | 2026-12-09 | Structurally validated |
+| Golden dataset size | 30 claims | 2026-12-17 | Current dataset; source validation pending |
+| PDF documents indexed | 2 | 2026-12-17 | 67 pages, 66 chunks/vectors |
+| Embedding dimensions | 384 | 2026-12-17 | BGE-small-en-v1.5 |
+| Chunk configuration | 500 / 50 tokens | 2026-12-17 | Chunk size / overlap |
+| Full regression tests | 236 passed | 2026-12-18 | 0 failures |
 
 ---
 
@@ -290,10 +294,171 @@ Per Master Playbook v3.0 checklist:
 - Golden dataset source validation remains pending.
 - Dependency version pinning and Compose profiles require further work.
 
+## Day 4 - PDF Ingestion, Embeddings and Qdrant Retrieval
+
+**Date:** 2026-12-17
+
+### Implementation
+- Implemented PDF text extraction with page-level processing.
+- Implemented document chunking using a chunk size of 500 tokens and 50-token overlap.
+- Integrated Hugging Face `BAAI/bge-small-en-v1.5` embedding model.
+- Configured 384-dimensional normalized embeddings.
+- Implemented Qdrant vector storage and semantic retrieval.
+- Implemented PDF indexing into PostgreSQL and Qdrant.
+- Stored document and page metadata alongside indexed chunks.
+- Implemented reusable embedding, chunking and retrieval modules.
+- Added command-line support for indexing and searching documents through `scripts/rv.py`.
+
+### Test Results
+
+| Metric | Result |
+|---|---|
+| Full regression suite | 186 passed |
+| Failed tests | 0 |
+| Embedding dimensions | 384 |
+| Chunk size | 500 tokens |
+| Chunk overlap | 50 tokens |
+| PDF documents indexed | 2 |
+| Total PDF pages processed | 67 |
+| Total indexed chunks/vectors | 66 |
+| Retrieval implementation | Completed |
+| Test success rate | 100% |
+
+### Document Indexing Results
+
+| Document | Pages | Indexed Chunks |
+|---|---:|---:|
+| demo1.pdf | 20 | 18 |
+| demo2.pdf | 47 | 48 |
+| **Total** | **67** | **66** |
+
+### Problems Encountered and Resolved
+- Implemented page-level PDF extraction to preserve source references.
+- Addressed chunking requirements for long documents.
+- Configured embedding output to match Qdrant's 384-dimensional vector size.
+- Integrated document indexing with PostgreSQL and Qdrant.
+- Added and tested the document retrieval pipeline.
+
+### Learning Backlog
+- [ ] PDF parsing and text extraction internals.
+- [ ] Tokenization and token-based chunking.
+- [ ] Chunk size and overlap trade-offs.
+- [ ] Embeddings and vector representations.
+- [ ] BGE embedding model architecture.
+- [ ] Vector normalization.
+- [ ] Cosine similarity and semantic search.
+- [ ] Qdrant collections, points and payloads.
+- [ ] Vector indexing and metadata filtering.
+- [ ] Retrieval quality evaluation.
+- [ ] PostgreSQL and Qdrant data coordination.
+
+### Limitations and Pending Work
+- Retrieval relevance has not yet been evaluated against a formal question-answer test set.
+- Tavily web retrieval integration remains pending.
+- OpenAlex academic retrieval integration remains pending.
+- PDF ingestion is not yet connected to an asynchronous RabbitMQ worker.
+- Hybrid retrieval and reranking remain pending.
+- Golden dataset source validation remains pending.
+- Document retrieval is connected to the LLM-based verification service.
+- LangGraph workflow integration remains pending.
+- Full live Qdrant-to-Groq end-to-end validation remains pending; automated tests use mocked retrieval and LLM responses.
+
+
+## Day 5 - Centralized LLM Client and Evidence-Based Claim Verification
+
+**Date:** 2026-12-18
+
+### Implementation
+- Implemented a centralized LLM client in `common/llm_client.py` to provide a reusable interface for communicating with hosted language models.
+- Integrated the Groq API using the Groq Python SDK.
+- Configured the LLM provider and model through environment variables, including `LLM_PROVIDER`, `GROQ_MODEL` and `GROQ_API_KEY`.
+- Configured `openai/gpt-oss-20b` as the default Groq model.
+- Implemented environment-variable loading from the project's `.env` file.
+- Added configuration validation to handle missing API keys and unsupported LLM providers.
+- Implemented API error handling to convert provider failures into clear runtime errors.
+- Added response validation to ensure the LLM returns usable text.
+- Successfully tested a real Groq API request.
+- Implemented a reusable document retrieval wrapper in `services/agent_service/retrieval.py`, reusing the existing semantic retrieval module.
+- Connected retrieved document evidence to the claim verification service.
+- Implemented `verify_claim()` in `services/agent_service/verification.py` to process claims using retrieved document evidence and the configured LLM.
+- Designed an evidence-grounded system prompt instructing the LLM to use only the supplied evidence and treat retrieved content as untrusted data.
+- Implemented structured verification verdicts:
+  - `supported`
+  - `refuted`
+  - `not_enough_info`
+- Configured the LLM to return structured JSON containing the verdict, explanation and confidence.
+- Implemented JSON parsing and validation of the LLM response.
+- Added validation for retrieved evidence, including text, document ID, page number and chunk index.
+- Added validation for verdict labels, explanations and confidence values.
+- Preserved the original retrieved evidence and source metadata in the final verification result.
+- Implemented a fallback response when no relevant document evidence is retrieved, avoiding an unnecessary LLM API call.
+
+### Test Results
+
+| Metric | Result |
+|---|---|
+| Focused LLM client tests | Completed |
+| Focused retrieval tests | Completed |
+| Focused verification tests | 28 passed |
+| Full regression suite | 236 passed |
+| Failed tests | 0 |
+| Test success rate | 100% |
+| Real Groq API test | Successful |
+| Default Groq model | `openai/gpt-oss-20b` |
+| Structured verdict validation | Implemented |
+| Invalid JSON handling | Implemented |
+| Invalid confidence handling | Implemented |
+| Empty evidence handling | Implemented |
+| LLM API failure handling | Implemented |
+
+**Testing note:** The 236 passing automated tests include mocked retrieval and LLM interactions. The real Groq API was tested separately. A complete live Qdrant-to-Groq end-to-end verification test has not yet been established.
+
+### Problems Encountered and Resolved
+- Centralized LLM communication to avoid duplicating provider-specific API logic across services.
+- Configured environment-based API credentials and model selection instead of hardcoding sensitive values.
+- Handled missing API configuration and unsupported provider settings.
+- Addressed API response failures and empty LLM responses.
+- Implemented JSON parsing and validation to prevent malformed model responses from being accepted.
+- Added strict verdict validation to prevent unsupported verdict labels.
+- Added confidence validation to reject invalid values, including booleans, out-of-range numbers, NaN and infinity.
+- Added retrieved evidence validation to prevent incomplete or invalid source information from reaching the verification prompt.
+- Implemented an early return when retrieval produces no evidence, avoiding unnecessary LLM calls.
+- Added automated tests for successful verification, invalid inputs, malformed responses and API failures.
+
+### Learning Backlog
+- [ ] Large Language Models and hosted inference APIs.
+- [ ] Groq API architecture and chat completions.
+- [ ] Groq SDK and API request lifecycle.
+- [ ] Environment variables and secure API key management.
+- [ ] System and user message roles.
+- [ ] Prompt engineering for evidence-grounded verification.
+- [ ] Structured JSON output from LLMs.
+- [ ] JSON parsing, schema validation and error handling.
+- [ ] Prompt injection risks and handling untrusted retrieved evidence.
+- [ ] Retrieval-Augmented Generation (RAG) workflow.
+- [ ] Connecting vector retrieval with LLM inference.
+- [ ] Verdict classification and confidence interpretation.
+- [ ] Unit testing with mocks and patched dependencies.
+- [ ] Testing external API integrations.
+- [ ] Separation of reusable services and application-specific logic.
+
+### Limitations and Pending Work
+- LangGraph agent state and workflow implementation remain pending.
+- Conditional routing between document retrieval, web retrieval and verification remains pending.
+- Tavily web evidence integration remains pending.
+- OpenAlex academic retrieval integration remains pending.
+- Hybrid retrieval and reranking remain pending.
+- Retrieval relevance has not yet been evaluated against a formal question-answer test set.
+- Baseline claim-verification accuracy has not yet been measured.
+- Full live Qdrant-to-Groq end-to-end validation remains pending.
+- LLM confidence values are model-reported estimates and have not been calibrated.
+- Verification currently uses retrieved document evidence; web evidence is not yet integrated.
+- Background RAGAS evaluation remains pending.
+
 ### Next Milestone
 
-Day 4 - PDF processing, document ingestion, page-level metadata, Tavily and OpenAlex integration, and golden dataset source validation.
+Day 6 - LangGraph Verification Workflow, agent state management, tool integration, conditional routing and evidence-based response generation.
 
 ### Checkpoint Status
 
-Technical implementation and validation completed. Final Git review and commit pending.
+Centralized Groq LLM client, real API connectivity, agent-service document retrieval wrapper and evidence-based claim verification implementation completed. Added automated validation for retrieved evidence and structured LLM responses. Focused verification tests passed with 28 tests, and the full regression suite passed with 236 tests and zero failures. Final documentation review and Git checkpoint pending.
