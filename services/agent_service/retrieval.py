@@ -1,13 +1,19 @@
-"""Document retrieval for claim verification.
+"""Retrieve relevant document evidence using hybrid search and reranking.
 
-Reuses common.retrieval.semantic_search() directly. Does not duplicate
-embedding or Qdrant logic, does not create PostgreSQL Evidence records
-(which require a valid verdict_id), and does not enforce search-count
-budgets — those are handled by the calling workflow.
-"""
+    Args:
+        query: Claim or question used to find relevant evidence.
+        limit: Maximum number of final evidence results to return.
+        document_id: Optional document ID to restrict retrieval.
 
+    Returns:
+        A ranked list of relevant document evidence.
 
-from common.retrieval import semantic_search
+    Raises:
+        ValueError: If the query is blank or limit is not positive.
+    """
+
+from common.hybrid_retrieval import hybrid_search
+from common.rerank import rerank_results
 
 
 def retrieve_evidence(
@@ -15,25 +21,7 @@ def retrieve_evidence(
     limit: int = 5,
     document_id: str | None = None,
 ) -> list[dict]:
-    """Retrieve document chunks relevant to a claim query.
-
-    Args:
-        query: The claim text to search for.
-        limit: Maximum number of results to return (default 5).
-        document_id: Optional UUID string to filter results to a single
-            indexed document. Pass None to search the full collection.
-
-    Returns:
-        A list of result dicts, each containing:
-            - score: float — cosine similarity from Qdrant
-            - document_id: str — UUID of the source document
-            - page: int — one-based page number from PDF
-            - chunk_index: int — chunk index within the page
-            - text: str — the chunk text content
-
-    Raises:
-        ValueError: If the query is blank or limit is not a positive integer.
-    """
+    """Retrieve and rerank document evidence."""
 
     if not isinstance(query, str) or not query.strip():
         raise ValueError("Query must not be blank.")
@@ -41,10 +29,14 @@ def retrieve_evidence(
     if type(limit) is not int or limit <= 0:
         raise ValueError("limit must be a positive integer.")
 
-    results = semantic_search(
+    candidates = hybrid_search(
         query=query,
-        limit=limit,
+        limit=limit * 2,
         document_id=document_id,
     )
 
-    return results
+    return rerank_results(
+        query=query,
+        results=candidates,
+        limit=limit,
+    )

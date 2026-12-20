@@ -72,3 +72,15 @@ Five lines per tool or topic, written in your own words:
 - [ ] LangGraph state graph with conditional edges
 - [ ] RAGAS faithfulness and context precision metrics
 - [ ] MCP Python SDK FastMCP server with approval workflow
+
+
+## Day 6 — Agent Core and Hybrid Retrieval
+
+- LangGraph: Controls the retrieval, verification and web-search workflow using conditional routing.
+- Hybrid retrieval: Combines dense semantic search and BM25 keyword search using Reciprocal Rank Fusion (RRF).
+- Cross-encoder reranking: Reorders retrieved evidence by relevance before verification.
+- Tavily fallback: Searches the web when document evidence is insufficient and preserves document evidence if the search fails.
+- Bug fixed: Used web_search_attempted instead of web_search_used to prevent repeated searches when Tavily returns no results.
+- Validation: All 280 tests passed in 24.02 seconds.
+- Baseline: 30/30 golden-set claims classified correctly. This is a small, single-document dataset, not general accuracy.
+- Interview takeaway: The agent combines hybrid retrieval, reranking and conditional web fallback to produce evidence-based verdicts.

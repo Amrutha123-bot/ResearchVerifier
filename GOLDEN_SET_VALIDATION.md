@@ -61,3 +61,55 @@
 - Page references in golden_set.csv use 1-indexed page numbers (human-readable)
 - PDF libraries typically use 0-indexed page access
 - Validation must check both printed page numbers (if visible in PDF) and PDF indices
+---
+
+# Additional Dataset Validation — 30-Claim Golden Set
+
+**Date**: 2026-12-20
+**Dataset**: `data/golden_set.csv` (30 claims)
+**Source PDF**: `data/demo2.pdf`
+**Status**: Source review complete
+
+## Structural Validation
+
+| Check | Result |
+|---|---|
+| 30 claims present | PASS |
+| Claim IDs G001-G030 | PASS |
+| Expected verdicts present | PASS |
+| Source PDF and page references present | PASS |
+| Evidence descriptions present | PASS |
+
+## Source Validation
+
+All 30 claims were reviewed against their cited passages in `demo2.pdf`.
+
+| Expected verdict | Count |
+|---|---:|
+| SUPPORTED | 25 |
+| REFUTED | 4 |
+| NOT_ENOUGH_INFORMATION | 1 |
+| **Total** | **30** |
+
+The cited passages support the expected verdicts based on the source review.
+
+### Special Checks and Qualifications
+
+- **G023 — NOT_ENOUGH_INFORMATION:** The entire PDF was searched for attendance-related terms, including "attendance", "75%", "minimum attendance", and "semester examination". The only relevant passage found refers generally to attendance requirements. No minimum percentage or specific examination eligibility threshold was found.
+- **G005 — SUPPORTED:** The source describes the absence of a dress code on campus. The claim should be understood within that campus context.
+- **G025 — SUPPORTED:** The source describes NCC as being introduced for the first time "this year". This is time-dependent wording and should be interpreted in the handbook's publication context.
+- **Page numbering:** Page references in this dataset refer to 1-indexed PDF page positions. Some printed footer page numbers differ from the PDF page positions.
+
+## Validation Limitations
+
+- This is source validation, not a measurement of the Research Verifier system's prediction accuracy.
+- The labels were reviewed against the cited source passages; no model performance metrics are established by this review.
+- The 30-claim dataset is separate from the original 10-claim dataset documented earlier in this report.
+
+## Next Actions
+
+1. Preserve this dataset as the 30-claim source-reviewed evaluation set.
+2. Run the Research Verifier against all 30 claims.
+3. Compare predicted verdicts with expected verdicts.
+4. Calculate accuracy, per-class precision and recall, and macro-F1.
+5. Record incorrect predictions for manual error analysis.

@@ -455,10 +455,270 @@ Per Master Playbook v3.0 checklist:
 - Verification currently uses retrieved document evidence; web evidence is not yet integrated.
 - Background RAGAS evaluation remains pending.
 
+
+
+## Day 6 - LangGraph Agent, Hybrid Retrieval and Baseline Evaluation
+
+**Date:** 2026-12-20
+
+### Implementation
+
+#### LangGraph Agent Workflow
+
+- Implemented the LangGraph-based verification workflow in `services/agent_service/graph.py`.
+- Defined a shared `AgentState` in `services/agent_service/state.py`.
+- Implemented state fields for claims, evidence, document IDs, verdicts, explanations, confidence and web search status.
+- Implemented the document retrieval node.
+- Implemented the claim verification node.
+- Implemented the Tavily web search node.
+- Connected the nodes using LangGraph edges.
+- Implemented conditional routing based on verification results.
+- Configured the agent to perform web searches when document evidence is insufficient.
+- Implemented a search-attempt flag to prevent repeated web searches.
+- Preserved document evidence when web search fails.
+- Added limited-evidence reporting when web search is unsuccessful.
+
+#### Hybrid Document Retrieval
+
+- Implemented hybrid retrieval in `common/hybrid_retrieval.py`.
+- Combined dense semantic retrieval from Qdrant with BM25 keyword retrieval.
+- Implemented keyword retrieval in `common/keyword_retrieval.py`.
+- Implemented text tokenization for BM25.
+- Implemented Reciprocal Rank Fusion (RRF) to combine retrieval rankings.
+- Merged duplicate evidence using document ID, page number and chunk index.
+- Preserved retrieval source information.
+- Added document-specific filtering.
+- Added validation for invalid queries and retrieval limits.
+- Updated the agent retrieval service to use hybrid retrieval.
+
+#### Cross-Encoder Reranking
+
+- Integrated a Hugging Face cross-encoder reranker.
+- Configured `cross-encoder/ms-marco-MiniLM-L-6-v2` as the reranking model.
+- Implemented reusable model loading in `common/reranker.py`.
+- Used `lru_cache` to avoid repeatedly loading the model.
+- Configured CPU-based reranking.
+- Implemented evidence scoring in `common/rerank.py`.
+- Sorted evidence according to reranking scores.
+- Preserved original retrieval metadata and scores.
+- Added validation for mismatched reranker score counts.
+- Added handling for empty retrieval results.
+
+#### Tavily Web Search Integration
+
+- Implemented Tavily integration in `services/agent_service/web_search.py`.
+- Loaded API credentials using the `TAVILY_API_KEY` environment variable.
+- Implemented validation for missing API credentials.
+- Configured basic web search with a configurable result limit.
+- Normalized web search results into the evidence format.
+- Included source titles, URLs, content and relevance scores.
+- Implemented filtering for blocked social media domains.
+- Added handling for unsuccessful and empty web searches.
+- Preserved document evidence during web search failures.
+- Prevented repeated searches after a failed attempt.
+
+#### Evidence-Based Verification Improvements
+
+- Updated verification to support both document and web evidence.
+- Added validation for web evidence URLs.
+- Preserved document-specific source metadata validation.
+- Updated verification prompts to include web source information.
+- Maintained structured verdict, explanation and confidence validation.
+- Preserved the existing three verdict categories:
+  - supported
+  - refuted
+  - not_enough_info
+- Added limited-evidence explanations when web search is unavailable.
+
+#### Baseline Evaluation
+
+- Prepared a golden dataset containing 30 hand-verified claims.
+- Validated claim labels against the source document.
+- Recorded expected evidence pages.
+- Implemented the baseline evaluation script.
+- Evaluated the document-only verification pipeline.
+- Measured classification accuracy.
+- Calculated precision, recall and F1 scores.
+- Generated a confusion matrix.
+- Measured average verification latency.
+- Measured expected-page retrieval success.
+- Saved individual prediction results and the evaluation summary.
+
+### Verification Pipeline
+
+1. Receive the claim.
+2. Retrieve dense semantic evidence from Qdrant.
+3. Retrieve keyword evidence using BM25.
+4. Combine rankings using Reciprocal Rank Fusion.
+5. Rerank evidence using the cross-encoder.
+6. Verify the claim using the configured LLM.
+7. Perform Tavily web search if evidence is insufficient.
+8. Verify again using available evidence.
+9. Return the final verdict and explanation.
+
+Web search is attempted at most once per graph execution.
+
+### Test Results
+
+| Test category | Result |
+|---|---|
+| Agent graph tests | 4 passed |
+| Hybrid retrieval tests | 14 passed |
+| Reranking tests | 13 passed |
+| Tavily web search tests | 7 passed |
+| Verification tests | 34 passed |
+| Full regression suite | 280 passed |
+| Failed tests | 0 |
+| Test errors | 0 |
+| Full suite runtime | 24.02 seconds |
+
+**Testing note:** Automated tests include mocked external
+dependencies. Passing tests do not independently establish
+live API reliability or general verification accuracy.
+
+### Baseline Evaluation Results
+
+| Metric | Result |
+|---|---|
+| Golden-set claims | 30 |
+| Correct predictions | 30 |
+| Incorrect predictions | 0 |
+| Accuracy | 100% |
+| Macro F1 | 1.0 |
+| Mean latency | 12.22 seconds |
+| Expected-page retrieval hits | 30/30 |
+| Evaluation errors | 0 |
+
+#### Golden Dataset Distribution
+
+| Verdict | Claims |
+|---|---:|
+| Supported | 25 |
+| Refuted | 4 |
+| Not enough information | 1 |
+| Total | 30 |
+
+**Evaluation note:** These results apply only to the current
+30-claim document-only baseline. All claims originate from
+one PDF. The dataset is small and class-imbalanced, so the
+results must not be presented as general system accuracy.
+
+### Problems Encountered and Resolved
+
+- Identified a potential repeated-search loop when routing
+  depended on whether web search returned usable evidence.
+- Changed routing to use `web_search_attempted` instead of
+  `web_search_used`.
+- Ensured that unsuccessful web searches preserve existing
+  document evidence.
+- Added limited-evidence reporting after unsuccessful searches.
+- Updated tests to distinguish attempted searches from
+  successful searches.
+- Added a regression test for web search exceptions.
+- Added reranker output-length validation to prevent silent
+  truncation caused by mismatched prediction scores.
+- Removed an unexpected UTF-8 BOM from the retrieval module.
+- Investigated PostgreSQL test setup errors caused by a
+  missing TEST_POSTGRES_URL environment variable.
+- Confirmed that the isolated verifier_test database existed.
+- Restored the test connection using the existing database
+  configuration with the test database name.
+- Successfully reran the complete regression suite.
+
+### Main Files
+
+- services/agent_service/graph.py
+- services/agent_service/state.py
+- services/agent_service/nodes.py
+- services/agent_service/retrieval.py
+- services/agent_service/verification.py
+- services/agent_service/web_search.py
+- common/hybrid_retrieval.py
+- common/keyword_retrieval.py
+- common/rerank.py
+- common/reranker.py
+- evaluate_baseline.py
+- requirements.txt
+
+### Automated Test Files
+
+- tests/test_agent_graph.py
+- tests/test_hybrid_retrieval.py
+- tests/test_rerank.py
+- tests/test_web_search.py
+- tests/test_retrieval.py
+- tests/test_verification.py
+
+### Evaluation Artifacts
+
+- data/golden_set.csv
+- results/baseline_document_only.csv
+- results/baseline_summary.txt
+- GOLDEN_SET_VALIDATION.md
+
+### Learning Backlog
+
+- [ ] LangGraph architecture and state management.
+- [ ] StateGraph nodes, edges and conditional routing.
+- [ ] Agent execution lifecycle.
+- [ ] Dense semantic retrieval and vector similarity.
+- [ ] BM25 keyword retrieval and relevance scoring.
+- [ ] Hybrid retrieval strategies.
+- [ ] Reciprocal Rank Fusion mathematics.
+- [ ] Cross-encoder architecture and reranking.
+- [ ] Bi-encoder versus cross-encoder differences.
+- [ ] Model caching using Python decorators.
+- [ ] Tavily API request lifecycle.
+- [ ] Web evidence normalization and source filtering.
+- [ ] Agent fallback and failure recovery.
+- [ ] Retrieval evaluation and expected-page accuracy.
+- [ ] Precision, recall, F1 and confusion matrices.
+- [ ] Baseline latency measurement.
+- [ ] Mocking external services in automated tests.
+- [ ] PostgreSQL test database isolation.
+
+### Limitations and Pending Work
+
+- Full retrieval ablation remains pending.
+- Golden dataset must eventually expand to 40 claims.
+- Evaluation across multiple source documents remains pending.
+- Class imbalance in the current golden dataset remains.
+- LLM confidence values have not been calibrated.
+- RAGAS evaluation remains pending.
+- Redis caching and cache invalidation remain pending.
+- RabbitMQ asynchronous processing remains pending.
+- Kafka event integration remains pending.
+- MCP server integration remains pending.
+- End-to-end distributed failure testing remains pending.
+- Final documentation review and Git checkpoint remain pending.
+
 ### Next Milestone
 
-Day 6 - LangGraph Verification Workflow, agent state management, tool integration, conditional routing and evidence-based response generation.
+Day 7 - Redis Integration.
+
+- Implement reusable Redis connectivity.
+- Implement verdict caching.
+- Configure cache expiration.
+- Implement cache invalidation.
+- Handle Redis connection failures.
+- Measure cache hit and miss performance.
+- Add automated tests for caching behavior.
 
 ### Checkpoint Status
 
-Centralized Groq LLM client, real API connectivity, agent-service document retrieval wrapper and evidence-based claim verification implementation completed. Added automated validation for retrieved evidence and structured LLM responses. Focused verification tests passed with 28 tests, and the full regression suite passed with 236 tests and zero failures. Final documentation review and Git checkpoint pending.
+LangGraph agent workflow, hybrid retrieval, cross-encoder
+reranking, Tavily fallback and document-only baseline
+evaluation have been implemented.
+
+The complete automated regression suite passed with
+280 tests and zero failures or errors.
+
+The document-only baseline achieved 30 correct predictions
+out of 30 hand-verified claims, with a mean latency of
+12.22 seconds.
+
+These results are limited to the current single-document
+golden dataset.
+
+Final learning documentation, Git review and commit
+remain pending.

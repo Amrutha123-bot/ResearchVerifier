@@ -144,3 +144,74 @@ def test_llm_api_failure_propagates(mock_retrieval, mock_generate):
 
     with pytest.raises(RuntimeError, match="Groq API call failed"):
         verify_claim("Test claim")
+
+from services.agent_service.verification import verify_with_evidence
+
+
+WEB_EVIDENCE = [
+    {
+        "source": "web",
+        "title": "University History",
+        "url": "https://example.com/history",
+        "text": "The university was established in 2017.",
+        "score": 0.95,
+    }
+]
+
+
+@patch("services.agent_service.verification.generate")
+def test_web_evidence_verification(mock_generate):
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The web evidence supports the claim.",
+        "confidence": 0.9,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        WEB_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    assert result["confidence"] == 0.9
+    assert result["evidence"] == WEB_EVIDENCE
+
+    mock_generate.assert_called_once()
+
+
+@pytest.mark.parametrize("url", ["", "   ", None, 123])
+def test_invalid_web_evidence_url(url):
+    evidence = [{
+        "source": "web",
+        "url": url,
+        "text": "Sample evidence.",
+    }]
+
+    with pytest.raises(RuntimeError, match="invalid URL"):
+        verify_with_evidence("Test claim", evidence)
+
+@patch("services.agent_service.verification.generate")
+def test_mixed_document_and_web_evidence(mock_generate):
+    mixed_evidence = SAMPLE_EVIDENCE + WEB_EVIDENCE
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "Both sources support the claim.",
+        "confidence": 0.95,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        mixed_evidence,
+    )
+
+    assert result["verdict"] == "supported"
+    assert result["evidence"] == mixed_evidence
+
+    prompt = mock_generate.call_args.kwargs["messages"][1]["content"]
+
+    assert "doc-123" in prompt
+    assert "https://example.com/history" in prompt
+    assert "Page: 3" in prompt
+
+    mock_generate.assert_called_once()

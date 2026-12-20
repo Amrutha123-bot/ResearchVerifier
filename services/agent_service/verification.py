@@ -1,4 +1,3 @@
-
 """Evidence-based claim verification using the configured LLM."""
 
 import json
@@ -19,7 +18,7 @@ def verify_claim(
     limit: int = 5,
     document_id: str | None = None,
 ) -> dict:
-    """Verify a claim using retrieved document evidence."""
+    """Retrieve evidence and verify a claim."""
 
     if not isinstance(claim, str) or not claim.strip():
         raise ValueError("Claim must not be blank.")
@@ -30,12 +29,25 @@ def verify_claim(
         document_id=document_id,
     )
 
+    return verify_with_evidence(claim, evidence)
+
+
+def verify_with_evidence(
+    claim: str,
+    evidence: list[dict],
+) -> dict:
+    """Verify a claim using previously retrieved evidence."""
+
+    if not isinstance(claim, str) or not claim.strip():
+        raise ValueError("Claim must not be blank.")
+
     if not isinstance(evidence, list):
         raise RuntimeError("Retrieved evidence must be a list.")
+
     if not evidence:
         return {
             "verdict": "not_enough_info",
-            "explanation": "No relevant document evidence was found.",
+            "explanation": "No relevant evidence was found.",
             "confidence": None,
             "evidence": [],
         }
@@ -50,28 +62,47 @@ def verify_claim(
         ):
             raise RuntimeError("Retrieved evidence contains invalid text.")
 
-        if (
-            not isinstance(item.get("document_id"), str)
-            or not item["document_id"].strip()
-        ):
-            raise RuntimeError("Retrieved evidence has an invalid document ID.")
+        if item.get("source") == "web":
+            if (
+                not isinstance(item.get("url"), str)
+                or not item["url"].strip()
+            ):
+                raise RuntimeError("Web evidence has an invalid URL.")
 
-        if (
-            type(item.get("page")) is not int
-            or type(item.get("chunk_index")) is not int
-        ):
-            raise RuntimeError("Retrieved evidence has invalid source metadata.")
+        else:
+            if (
+                not isinstance(item.get("document_id"), str)
+                or not item["document_id"].strip()
+            ):
+                raise RuntimeError("Retrieved evidence has an invalid document ID.")
 
-    evidence_text = "\n\n".join(
-        (
-            f"Evidence {i + 1}\n"
-            f"Document ID: {item['document_id']}\n"
-            f"Page: {item['page']}\n"
-            f"Chunk: {item['chunk_index']}\n"
-            f"Text: {item['text']}"
-        )
-        for i, item in enumerate(evidence)
-    )
+            if (
+                type(item.get("page")) is not int
+                or type(item.get("chunk_index")) is not int
+            ):
+                raise RuntimeError("Retrieved evidence has invalid source metadata.")
+
+    evidence_parts = []
+
+    for i, item in enumerate(evidence):
+        if item.get("source") == "web":
+            evidence_parts.append(
+                f"Evidence {i + 1}\n"
+                f"Source: Web\n"
+                f"Title: {item.get('title', '')}\n"
+                f"URL: {item['url']}\n"
+                f"Text: {item['text']}"
+            )
+        else:
+            evidence_parts.append(
+                f"Evidence {i + 1}\n"
+                f"Document ID: {item['document_id']}\n"
+                f"Page: {item['page']}\n"
+                f"Chunk: {item['chunk_index']}\n"
+                f"Text: {item['text']}"
+            )
+
+    evidence_text = "\n\n".join(evidence_parts)
 
     messages = [
         {

@@ -1,0 +1,32 @@
+DOCUMENT-ONLY BASELINE EVALUATION
+==================================
+Dataset: data\golden_set.csv
+Source document: demo2.pdf
+Total claims: 30
+Correct predictions: 30
+Failed predictions: 0
+Accuracy: 1.0000 (100.00%)
+Macro-F1: 1.0000
+Mean latency: 12224.29 ms
+Expected-page retrieval hits: 30/30
+
+PER-CLASS METRICS
+-----------------
+supported: precision=1.0000, recall=1.0000, f1=1.0000, support=25
+refuted: precision=1.0000, recall=1.0000, f1=1.0000, support=4
+not_enough_info: precision=1.0000, recall=1.0000, f1=1.0000, support=1
+
+CONFUSION MATRIX
+----------------
+Label order: ['supported', 'refuted', 'not_enough_info', 'ERROR']
+[[25  0  0  0]
+ [ 0  4  0  0]
+ [ 0  0  1  0]
+ [ 0  0  0  0]]
+
+Prediction counts:
+{'supported': 25, 'refuted': 4, 'not_enough_info': 1}
+
+Latency values are end-to-end per-claim measurements.
+ERROR predictions count as incorrect for accuracy.
+Expected-page hits measure retrieval presence, not answer correctness.
