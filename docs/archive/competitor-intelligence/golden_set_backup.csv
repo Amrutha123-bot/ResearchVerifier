@@ -1,0 +1,11 @@
+id,competitor,country,fact,expected_value,source_url,checked_on
+G001,AWS S3,India,Mumbai Standard storage first 51200 GB,0.025 USD/GB-month,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ap-south-1/index.json,2026-12-14
+G002,AWS S3,India,Mumbai Standard storage tier 51200 to 512000 GB,0.024 USD/GB-month,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ap-south-1/index.json,2026-12-14
+G003,AWS S3,India,Mumbai Tier 1 request charges,5 USD/million requests,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ap-south-1/index.json,2026-12-14
+G004,AWS S3,India,Mumbai Tier 2 request charges,0.40 USD/million requests,https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/ap-south-1/index.json,2026-12-14
+G005,Azure Blob,India,Central India General Block Blob v2 Hot LRS tier starting at 0 GB,0.020 USD/GB-month,https://prices.azure.com/api/retail/prices,2026-12-14
+G006,Azure Blob,India,Central India General Block Blob v2 Hot LRS tier starting at 51200 GB,0.0192 USD/GB-month,https://prices.azure.com/api/retail/prices,2026-12-14
+G007,Azure Blob,India,Central India General Block Blob v2 Hot LRS tier starting at 512000 GB,0.0184 USD/GB-month,https://prices.azure.com/api/retail/prices,2026-12-14
+G008,Cloudflare R2,Global,Published upcoming Standard storage rate,0.0185 USD/GB-month,https://developers.cloudflare.com/r2/pricing/,2026-12-14
+G009,Cloudflare R2,Global,Published Standard Class A operations rate,4.50 USD/million requests,https://developers.cloudflare.com/r2/pricing/,2026-12-14
+G010,Cloudflare R2,Global,Published Standard Class B operations rate,0.36 USD/million requests,https://developers.cloudflare.com/r2/pricing/,2026-12-14
