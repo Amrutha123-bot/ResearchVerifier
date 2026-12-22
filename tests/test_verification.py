@@ -1,10 +1,12 @@
-
 import json
-from unittest.mock import patch
-
+from common.config import VERDICT_CACHE_TTL
+from unittest.mock import MagicMock, patch
+from services.agent_service.verification import build_verdict_cache_key
 import pytest
-
-from services.agent_service.verification import verify_claim
+from services.agent_service.verification import (
+    verify_claim,
+    verify_with_evidence,
+)
 
 
 SAMPLE_EVIDENCE = [
@@ -17,10 +19,14 @@ SAMPLE_EVIDENCE = [
     }
 ]
 
-
+@patch("services.agent_service.verification.get_redis")
 @patch("services.agent_service.verification.generate")
 @patch("services.agent_service.verification.retrieve_evidence")
-def test_successful_verification(mock_retrieval, mock_generate):
+def test_successful_verification(mock_retrieval, mock_generate, mock_get_redis):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+    mock_get_redis.return_value = redis_client
     mock_retrieval.return_value = SAMPLE_EVIDENCE
     mock_generate.return_value = json.dumps({
         "verdict": "supported",
@@ -51,7 +57,7 @@ def test_empty_evidence_skips_llm(mock_retrieval, mock_generate):
 
 @pytest.mark.parametrize("claim", ["", "   ", None, 123])
 def test_invalid_claim(claim):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="Claim must not be blank"):
         verify_claim(claim)
 
 
@@ -158,9 +164,13 @@ WEB_EVIDENCE = [
     }
 ]
 
-
+@patch("services.agent_service.verification.get_redis")
 @patch("services.agent_service.verification.generate")
-def test_web_evidence_verification(mock_generate):
+def test_web_evidence_verification(mock_generate, mock_get_redis):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+    mock_get_redis.return_value = redis_client
     mock_generate.return_value = json.dumps({
         "verdict": "supported",
         "explanation": "The web evidence supports the claim.",
@@ -190,8 +200,13 @@ def test_invalid_web_evidence_url(url):
     with pytest.raises(RuntimeError, match="invalid URL"):
         verify_with_evidence("Test claim", evidence)
 
+@patch("services.agent_service.verification.get_redis")
 @patch("services.agent_service.verification.generate")
-def test_mixed_document_and_web_evidence(mock_generate):
+def test_mixed_document_and_web_evidence(mock_generate, mock_get_redis):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+    mock_get_redis.return_value = redis_client
     mixed_evidence = SAMPLE_EVIDENCE + WEB_EVIDENCE
 
     mock_generate.return_value = json.dumps({
@@ -215,3 +230,231 @@ def test_mixed_document_and_web_evidence(mock_generate):
     assert "Page: 3" in prompt
 
     mock_generate.assert_called_once()
+
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_verdict_cache_hit(mock_get_redis, mock_generate):
+    cached_result = {
+        "verdict": "supported",
+        "explanation": "The cached evidence supports the claim.",
+        "confidence": 0.92,
+        "evidence": SAMPLE_EVIDENCE,
+    }
+
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = json.dumps(cached_result)
+
+    mock_get_redis.return_value = redis_client
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert result == cached_result
+    mock_generate.assert_not_called()
+    redis_client.get.assert_called_once()
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_verdict_cache_miss(mock_get_redis, mock_generate):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+
+    mock_get_redis.return_value = redis_client
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The evidence supports the claim.",
+        "confidence": 0.92,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    assert result["confidence"] == 0.92
+
+    redis_client.get.assert_called_once()
+    mock_generate.assert_called_once()
+    redis_client.set.assert_called_once()
+    assert redis_client.set.call_args.kwargs["ex"] == VERDICT_CACHE_TTL
+
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_redis_read_failure_falls_back_to_llm(
+    mock_get_redis,
+    mock_generate,
+):
+    from redis.exceptions import ConnectionError
+
+    mock_get_redis.side_effect = ConnectionError(
+        "Redis server unavailable"
+    )
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The evidence supports the claim.",
+        "confidence": 0.92,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    mock_generate.assert_called_once()
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_redis_write_failure_does_not_break_verification(
+    mock_get_redis,
+    mock_generate,
+):
+    from redis.exceptions import ConnectionError
+
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+
+    redis_client.get.return_value = None
+    redis_client.set.side_effect = ConnectionError(
+        "Redis write failed"
+    )
+
+    mock_get_redis.return_value = redis_client
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The evidence supports the claim.",
+        "confidence": 0.92,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    mock_generate.assert_called_once()
+    redis_client.set.assert_called_once()
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_corrupted_cache_falls_back_to_llm(
+    mock_get_redis,
+    mock_generate,
+):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+
+    redis_client.get.return_value = "this is not valid JSON"
+    mock_get_redis.return_value = redis_client
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The evidence supports the claim.",
+        "confidence": 0.92,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    mock_generate.assert_called_once()
+    redis_client.set.assert_called_once()
+
+
+@patch("services.agent_service.verification.get_model_name")
+def test_different_models_produce_different_cache_keys(mock_model):
+    mock_model.return_value = "model-a"
+    first_key = build_verdict_cache_key(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    mock_model.return_value = "model-b"
+    second_key = build_verdict_cache_key(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    assert first_key != second_key
+
+
+def test_different_prompt_versions_produce_different_cache_keys():
+    import services.agent_service.verification as verification
+
+    first_key = build_verdict_cache_key(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    original_version = verification.VERIFICATION_PROMPT_VERSION
+
+    try:
+        verification.VERIFICATION_PROMPT_VERSION = "2"
+
+        second_key = build_verdict_cache_key(
+            "The university was established in 2017.",
+            SAMPLE_EVIDENCE,
+        )
+    finally:
+        verification.VERIFICATION_PROMPT_VERSION = original_version
+
+    assert first_key != second_key
+    
+def test_different_evidence_produces_different_cache_keys():
+    first_key = build_verdict_cache_key(
+        "The university was established in 2017.",
+        SAMPLE_EVIDENCE,
+    )
+
+    changed_evidence = [
+        {
+            **SAMPLE_EVIDENCE[0],
+            "text": "The university was established in 2018.",
+        }
+    ]
+
+    second_key = build_verdict_cache_key(
+        "The university was established in 2017.",
+        changed_evidence,
+    )
+
+    assert first_key != second_key
+
+
+@patch("services.agent_service.verification.generate")
+@patch("services.agent_service.verification.get_redis")
+def test_invalid_llm_response_is_not_cached(
+    mock_get_redis,
+    mock_generate,
+):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+
+    mock_get_redis.return_value = redis_client
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "maybe",
+        "explanation": "Uncertain result.",
+        "confidence": 0.5,
+    })
+
+    with pytest.raises(RuntimeError, match="invalid verdict"):
+        verify_with_evidence(
+            "The university was established in 2017.",
+            SAMPLE_EVIDENCE,
+        )
+
+    redis_client.set.assert_not_called()

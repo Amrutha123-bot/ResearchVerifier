@@ -1,12 +1,15 @@
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from starlette.concurrency import run_in_threadpool
+from redis.exceptions import RedisError
 from fastapi.responses import JSONResponse
 
 from common.database import init_db
 from common.db import check_postgres
 from common.redis_client import check_redis
+from common.rate_limiter import check_rate_limit
 from common.mq import check_rabbitmq
 from common.qdrant_client import check_qdrant
 
@@ -30,6 +33,39 @@ def create_app(db_initializer=init_db):
 
     app.include_router(submissions_router)
     app.include_router(claims_router)
+
+    @app.middleware("http")
+    async def rate_limit_middleware(request: Request, call_next):
+
+        path = request.url.path
+
+        protected = (
+            path == "/claims"
+            or path.startswith("/claims/")
+            or path == "/submissions"
+            or path.startswith("/submissions/")
+        )
+
+        if protected:
+            client_ip = request.client.host if request.client else "unknown"
+
+            try:
+                allowed = await run_in_threadpool(
+                    check_rate_limit, client_ip
+                )
+            except RedisError:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "Rate limiter unavailable"},
+                )
+
+            if not allowed:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests"},
+                )
+
+        return await call_next(request)
 
     @app.get("/")
     def root():

@@ -1,6 +1,6 @@
 
 import os
-
+from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -101,7 +101,15 @@ def client(db_session):
     test_app.dependency_overrides[get_db] = override_get_db
 
     try:
-        with TestClient(test_app) as test_client:
+        test_ip_parts = uuid4().bytes
+        test_ip = (
+            f"127.{test_ip_parts[0]}.{test_ip_parts[1]}.{test_ip_parts[2]}"
+        )
+
+        with TestClient(
+        test_app,
+        client=(test_ip, 50000),
+        ) as test_client:
             yield test_client
     finally:
         test_app.dependency_overrides.clear()

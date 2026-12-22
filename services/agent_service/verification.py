@@ -1,16 +1,107 @@
 """Evidence-based claim verification using the configured LLM."""
 
+import hashlib
 import json
+import logging
 import math
-from common.llm_client import generate
+
+from common.config import VERDICT_CACHE_TTL
+from common.llm_client import generate, get_model_name
+from common.redis_client import get_redis
+from redis.exceptions import RedisError
 from services.agent_service.retrieval import retrieve_evidence
 
+VERIFICATION_PROMPT_VERSION = "1"
 
 ALLOWED_VERDICTS = {
     "supported",
     "refuted",
     "not_enough_info",
 }
+
+logger = logging.getLogger(__name__)
+
+
+def build_verdict_cache_key(claim: str, evidence: list[dict]) -> str:
+    """Build a deterministic cache key for claim, evidence, model and prompt."""
+
+    cache_data = json.dumps(
+        {
+            "claim": claim.strip(),
+            "evidence": evidence,
+            "model": get_model_name(),
+            "prompt_version": VERIFICATION_PROMPT_VERSION,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+
+    digest = hashlib.sha256(
+        cache_data.encode("utf-8")
+    ).hexdigest()
+
+    return f"verdict:v2:{digest}"
+
+def get_cached_verdict(
+    cache_key: str,
+    evidence: list[dict],
+) -> dict | None:
+    """Retrieve a valid cached verdict, or return None on a cache miss."""
+
+    try:
+        with get_redis() as client:
+            cached = client.get(cache_key)
+
+        if cached is None:
+            return None
+
+        result = json.loads(cached)
+
+        if not isinstance(result, dict):
+            raise ValueError("Cached verdict must be a JSON object.")
+
+        verdict = result.get("verdict")
+        explanation = result.get("explanation")
+        confidence = result.get("confidence")
+
+        if verdict not in ALLOWED_VERDICTS:
+            raise ValueError("Cached verdict has an invalid verdict.")
+
+        if not isinstance(explanation, str) or not explanation.strip():
+            raise ValueError("Cached verdict has an invalid explanation.")
+
+        if confidence is not None and (
+            isinstance(confidence, bool)
+            or not isinstance(confidence, (int, float))
+            or not math.isfinite(confidence)
+            or not 0 <= confidence <= 1
+        ):
+            raise ValueError("Cached verdict has invalid confidence.")
+
+        if result.get("evidence") != evidence:
+            raise ValueError("Cached verdict evidence does not match.")
+
+        return result
+
+    except (RedisError, ValueError, TypeError) as exc:
+        logger.warning("Verdict cache read failed: %s", exc)
+        return None
+
+
+def cache_verdict(cache_key: str, result: dict) -> None:
+    """Store a validated verdict in Redis with the configured TTL."""
+
+    try:
+        with get_redis() as client:
+            client.set(
+                cache_key,
+                json.dumps(result),
+                ex=VERDICT_CACHE_TTL,
+            )
+
+    except RedisError as exc:
+        logger.warning("Verdict cache write failed: %s", exc)
 
 
 def verify_claim(
@@ -30,6 +121,7 @@ def verify_claim(
     )
 
     return verify_with_evidence(claim, evidence)
+
 
 
 def verify_with_evidence(
@@ -52,6 +144,7 @@ def verify_with_evidence(
             "evidence": [],
         }
 
+    # Validate all retrieved evidence.
     for item in evidence:
         if not isinstance(item, dict):
             raise RuntimeError("Retrieved evidence must contain dictionaries.")
@@ -82,6 +175,7 @@ def verify_with_evidence(
             ):
                 raise RuntimeError("Retrieved evidence has invalid source metadata.")
 
+    # Format all evidence.
     evidence_parts = []
 
     for i, item in enumerate(evidence):
@@ -102,8 +196,21 @@ def verify_with_evidence(
                 f"Text: {item['text']}"
             )
 
+    # Join evidence AFTER the loop.
     evidence_text = "\n\n".join(evidence_parts)
 
+    # Check Redis ONCE.
+    cache_key = build_verdict_cache_key(claim, evidence)
+
+    cached_result = get_cached_verdict(cache_key, evidence)
+
+    if cached_result is not None:
+        logger.info("Verdict cache hit.")
+        return cached_result
+
+    logger.info("Verdict cache miss.")
+
+    # Prepare the LLM request.
     messages = [
         {
             "role": "system",
@@ -164,9 +271,13 @@ def verify_with_evidence(
     ):
         raise RuntimeError("LLM returned an invalid confidence value.")
 
-    return {
+    result = {
         "verdict": verdict,
         "explanation": explanation.strip(),
         "confidence": confidence,
         "evidence": evidence,
     }
+
+    cache_verdict(cache_key, result)
+
+    return result

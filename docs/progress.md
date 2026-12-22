@@ -692,33 +692,313 @@ results must not be presented as general system accuracy.
 - End-to-end distributed failure testing remains pending.
 - Final documentation review and Git checkpoint remain pending.
 
+## Day 7 - Redis Integration, Verdict Caching and Rate Limiting
+
+**Date:** 2026-12-21
+
+### Implementation
+
+#### Redis Connectivity and Configuration
+
+- Implemented reusable Redis connectivity in `common/redis_client.py`.
+- Created a centralized Redis client initialization function.
+- Configured Redis response decoding using `decode_responses=True`.
+- Configured connection timeout and socket timeout settings.
+- Implemented a reusable Redis health-check function.
+- Integrated Redis configuration with the centralized application configuration.
+- Added configurable rate-limit settings.
+- Configured the default rate limit to 10 requests per client IP.
+- Configured the rate-limit time window to 60 seconds.
+- Added positive-integer validation for rate-limit configuration values.
+- Updated `.env` and `.env.example` with the required configuration.
+- Verified Redis connectivity using the Redis PING command.
+
+#### Redis-Based Verdict Caching
+
+- Implemented Redis-based caching for verification results.
+- Integrated caching into the existing claim-verification workflow.
+- Implemented cache key generation using verification-related inputs.
+- Ensured different models produce different cache keys.
+- Ensured different prompt versions produce different cache keys.
+- Ensured different evidence produces different cache keys.
+- Implemented cache-hit handling to reuse previously stored verification results.
+- Implemented cache-miss handling to continue with the normal verification process.
+- Added fallback behavior when Redis read operations fail.
+- Ensured Redis write failures do not interrupt the verification process.
+- Implemented handling for corrupted cache entries.
+- Ensured invalid LLM responses are not stored in the cache.
+- Added automated tests for cache hits, cache misses and failure scenarios.
+
+#### Redis-Based API Rate Limiting
+
+- Implemented a reusable rate limiter in `common/rate_limiter.py`.
+- Integrated the rate limiter with the centralized Redis client.
+- Implemented request counting using Redis `INCR`.
+- Used a Redis Lua script to perform request counting and expiry configuration atomically.
+- Configured the expiry operation to execute only when a new rate-limit counter is created.
+- Implemented client-IP-based rate-limit keys.
+- Configured a limit of 10 requests per client IP within a 60-second fixed window.
+- Implemented automatic expiration of rate-limit counters using Redis `EXPIRE`.
+- Ensured that concurrent requests share the same Redis counter for a client IP.
+- Implemented a reusable `check_rate_limit()` function.
+- Returned `True` when the client is within the configured request limit.
+- Returned `False` when the client exceeds the configured request limit.
+
+#### FastAPI Rate-Limiting Middleware
+
+- Integrated Redis-based rate limiting into the FastAPI gateway.
+- Implemented HTTP middleware to intercept incoming requests.
+- Added rate limiting for `/claims` and `/submissions` routes.
+- Included nested routes under the protected route prefixes.
+- Excluded unrelated routes from rate-limit enforcement.
+- Extracted the client IP from the incoming request.
+- Used `run_in_threadpool()` to execute the synchronous Redis rate-limiter operation without blocking the asynchronous request middleware.
+- Implemented HTTP 429 responses when a client exceeds the configured request limit.
+- Added a clear error response for rate-limited requests.
+- Implemented Redis failure handling in the middleware.
+- Configured fail-closed behavior when Redis is unavailable.
+- Returned HTTP 503 when the rate limiter cannot access Redis.
+- Ensured requests continue to the API when the rate limiter approves them.
+
+#### Automated Rate-Limiter Testing
+
+- Created unit tests for the Redis rate-limiting logic.
+- Mocked Redis-dependent rate-limiter behavior for isolated unit testing.
+- Verified that the first 10 requests are allowed.
+- Verified that the 11th request is blocked.
+- Verified that different client IPs maintain independent rate-limit counters.
+- Added middleware tests for allowed requests.
+- Added middleware tests for rate-limited requests.
+- Added middleware tests for Redis connection failures.
+- Verified the expected HTTP status codes and response messages.
+- Used unique test client IP addresses to prevent rate-limit counters from interfering with unrelated API tests.
+
+#### Real Redis Integration Testing
+
+- Created `scripts/test_real_rate_limiter.py` to validate the rate limiter against an actual Redis instance.
+- Used a dedicated test IP address for integration testing.
+- Cleared the test counter before executing the test.
+- Sent 10 sequential requests through the real rate-limiter implementation.
+- Verified that all 10 requests were allowed.
+- Sent an additional request.
+- Verified that the 11th request was blocked.
+- Retrieved the remaining Redis key TTL.
+- Verified that the rate-limit key had an expiry configured within the expected 60-second window.
+- Added cleanup logic to remove the temporary Redis test key.
+- Successfully completed the real Redis integration test.
+
+#### Concurrent Rate-Limiter Testing
+
+- Created `scripts/test_rate_limiter_concurrency.py` to validate concurrent request handling.
+- Used Python's `ThreadPoolExecutor` to generate concurrent requests.
+- Configured 50 total requests.
+- Configured 20 worker threads.
+- Used a dedicated test IP address.
+- Cleared the Redis counter before starting the test.
+- Sent all 50 requests concurrently through the actual rate-limiter implementation.
+- Collected the results of all requests.
+- Calculated the number of allowed and blocked requests.
+- Retrieved the final Redis request counter.
+- Verified that exactly 10 requests were allowed.
+- Verified that the remaining 40 requests were blocked.
+- Verified that Redis recorded all 50 requests.
+- Added cleanup logic to remove the temporary Redis test key.
+- Successfully completed the concurrent request test.
+
+#### Test Isolation and Regression Improvements
+
+- Identified rate-limit counter interference between API tests.
+- Updated the test client fixture in `tests/conftest.py`.
+- Generated a unique loopback client IP for each test client.
+- Ensured that API tests do not share rate-limit counters unintentionally.
+- Preserved the existing API test behavior.
+- Successfully reran the API test suite after updating test isolation.
+- Successfully reran the complete automated regression suite.
+
+### Redis Rate-Limiting Workflow
+
+1. Receive an incoming HTTP request.
+2. Check whether the requested route requires rate limiting.
+3. Extract the client IP address.
+4. Execute the rate-limiter function through the thread pool.
+5. Connect to Redis using the reusable Redis client.
+6. Generate a rate-limit key using the client IP.
+7. Execute the Redis Lua script.
+8. Atomically increment the request counter.
+9. Set the 60-second expiry when the counter is first created.
+10. Compare the request count with the configured maximum.
+11. Allow the request when the count is within the limit.
+12. Return HTTP 429 when the request limit is exceeded.
+13. Return HTTP 503 if Redis is unavailable.
+14. Continue normal FastAPI request processing when the request is allowed.
+
+### Test Results
+
+| Test category | Result |
+|---|---:|
+| Rate limiter unit tests | 3 passed |
+| Rate-limit middleware tests | 3 passed |
+| Real Redis integration test | Passed |
+| Concurrent rate-limiter test | Passed |
+| API regression tests | 45 passed |
+| Full automated regression suite | 320 passed |
+| Failed tests | 0 |
+| Full suite errors | 0 |
+
+#### Real Redis Integration Test Results
+
+| Validation | Result |
+|---|---|
+| First 10 requests | Allowed |
+| 11th request | Blocked |
+| Redis expiry | 60 seconds observed |
+| Temporary test key cleanup | Successful |
+
+#### Concurrent Request Test Results
+
+| Metric | Result |
+|---|---:|
+| Total requests | 50 |
+| Worker threads | 20 |
+| Allowed requests | 10 |
+| Blocked requests | 40 |
+| Final Redis counter | 50 |
+
+**Testing note:** The rate-limiter integration and concurrency tests used a real Redis instance. The concurrency test validates correctness for 50 requests using 20 worker threads. It does not establish production-scale throughput or capacity.
+
+The automated regression suite includes tests with mocked external dependencies. Passing automated tests do not independently establish live API reliability or production readiness.
+
+### Problems Encountered and Resolved
+
+- Identified interference between rate-limit counters and existing API tests.
+- Investigated why API tests could affect one another when they shared the same client IP.
+- Updated the test client fixture to generate a unique loopback IP address for each test.
+- Ensured rate-limit counters are isolated between test cases.
+- Reran the API regression suite and confirmed that all 45 tests passed.
+- Identified the need to prevent Redis operations from blocking asynchronous FastAPI middleware.
+- Used `run_in_threadpool()` to execute the synchronous rate-limiter operation.
+- Implemented explicit Redis failure handling in the middleware.
+- Ensured that Redis failures return HTTP 503 instead of silently allowing requests.
+- Used Redis Lua scripting to keep request counting and initial expiry configuration atomic.
+- Validated concurrent request counting using 50 requests and 20 worker threads.
+- Confirmed that Redis recorded all requests and enforced the configured limit correctly.
+
+### Main Files
+
+- common/config.py
+- common/redis_client.py
+- common/rate_limiter.py
+- services/gateway/main.py
+- tests/conftest.py
+- common/verification_cache.py
+- requirements.txt
+
+### Automated Test Files
+
+- tests/test_rate_limiter.py
+- tests/test_rate_limit_middleware.py
+- tests/test_verification.py
+- tests/test_api.py
+
+### Integration and Validation Scripts
+
+- scripts/test_real_rate_limiter.py
+- scripts/test_rate_limiter_concurrency.py
+
+### Learning Backlog
+
+- [ ] Redis architecture and in-memory data structures.
+- [ ] Redis strings, hashes, lists, sets and sorted sets.
+- [ ] Redis persistence mechanisms: RDB and AOF.
+- [ ] Redis eviction policies and memory management.
+- [ ] Cache-aside architecture and caching strategies.
+- [ ] Cache key design and cache consistency.
+- [ ] Cache invalidation strategies.
+- [ ] TTL and key expiration behavior.
+- [ ] Atomic Redis operations.
+- [ ] Redis Lua scripting and execution.
+- [ ] Rate-limiting algorithms.
+- [ ] Fixed-window versus sliding-window rate limiting.
+- [ ] Token bucket and leaky bucket algorithms.
+- [ ] Redis connection pooling.
+- [ ] Redis failure recovery and resilience.
+- [ ] Synchronous versus asynchronous Redis clients.
+- [ ] Thread pools and asynchronous request processing.
+- [ ] Rate limiting behind reverse proxies and trusted client IP handling.
+- [ ] Distributed rate limiting across multiple application instances.
+- [ ] Testing concurrent requests and race conditions.
+
+### Limitations and Pending Work
+
+- Redis verdict-cache TTL and expiration behavior still require dedicated validation.
+- Cache invalidation behavior remains to be tested.
+- Cache concurrency and consistency testing remain pending.
+- Redis job-status integration requires verification.
+- Redis connection failure and recovery require end-to-end testing.
+- Production reverse-proxy handling and trusted client IP configuration require review.
+- Rate-limiter behavior has not yet been benchmarked under production-scale load.
+- Redis conceptual learning remains incomplete.
+- RabbitMQ asynchronous processing remains pending.
+- Kafka event integration remains pending.
+- MCP server integration remains pending.
+- End-to-end distributed failure testing remains pending.
+- Final documentation review and Git checkpoint remain pending.
+
 ### Next Milestone
 
-Day 7 - Redis Integration.
+Continue Redis Integration and Validation.
 
-- Implement reusable Redis connectivity.
-- Implement verdict caching.
-- Configure cache expiration.
-- Implement cache invalidation.
-- Handle Redis connection failures.
-- Measure cache hit and miss performance.
-- Add automated tests for caching behavior.
+- Verify verdict-cache TTL and expiration.
+- Test cache invalidation.
+- Test cache concurrency and consistency.
+- Verify Redis job-status integration.
+- Test Redis connection failure and recovery.
+- Review production rate-limiting behavior behind a reverse proxy.
+- Complete Redis conceptual learning.
+- Update project documentation and create a Git checkpoint.
 
 ### Checkpoint Status
 
-LangGraph agent workflow, hybrid retrieval, cross-encoder
-reranking, Tavily fallback and document-only baseline
-evaluation have been implemented.
+Redis connectivity, verdict caching and API rate limiting have been implemented.
 
-The complete automated regression suite passed with
-280 tests and zero failures or errors.
+The rate limiter uses an atomic Redis Lua script to count requests and configure expiration. FastAPI middleware enforces the configured limit on protected routes and returns appropriate HTTP responses.
 
-The document-only baseline achieved 30 correct predictions
-out of 30 hand-verified claims, with a mean latency of
-12.22 seconds.
+The real Redis integration test successfully verified the 10-request limit and Redis key expiration. The concurrent test successfully processed 50 requests using 20 worker threads, allowing exactly 10 and blocking 40.
 
-These results are limited to the current single-document
-golden dataset.
+The complete automated regression suite passed with 320 tests and zero failures.
 
-Final learning documentation, Git review and commit
-remain pending.
+Redis integration is partially complete. Cache expiration, invalidation, concurrency, job-status integration, recovery testing and conceptual learning remain pending.
+
+The project will proceed to RabbitMQ only after the required Redis validation tasks have been completed.
+## Day 7 — Redis Final Checkpoint (2026-12-22)
+
+### Implementation
+- [x] Redis connection pooling.
+- [x] Verdict caching with TTL.
+- [x] Tavily evidence caching.
+- [x] Atomic Lua-based rate limiting.
+- [x] FastAPI rate-limit middleware.
+
+### Conceptual Learning
+- [x] Redis caching and TTL.
+- [x] Connection pooling.
+- [x] Eviction and persistence concepts.
+- [x] Rate limiting and concurrent requests.
+- [x] Graceful degradation and failure handling.
+
+### Validation
+- [x] Full regression suite: 326 tests passed.
+- [x] Real Redis rate-limit validation.
+- [x] Concurrent test: 10 allowed, 40 blocked.
+- [x] Local cache performance benchmark.
+
+### Remaining Backlog
+- [ ] Production-scale performance testing.
+- [ ] Reverse-proxy and trusted IP configuration.
+- [ ] End-to-end distributed failure testing.
+- [ ] Redis job-status integration verification.
+
+### Next Milestone
+Day 8 — RabbitMQ producers, consumers and asynchronous jobs.
+
+This checkpoint supersedes earlier Redis status summaries.

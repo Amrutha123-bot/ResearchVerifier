@@ -30,6 +30,10 @@ def _get_env(var_name: str, default: str | None = None) -> str:
         )
     return value
 
+def get_model_name(model: str | None = None) -> str:
+    """Resolve the configured LLM model name."""
+    return model or _get_env("GROQ_MODEL", "openai/gpt-oss-20b")
+
 
 def generate(
     messages: list,
@@ -54,7 +58,7 @@ def generate(
     """
 
     # Resolve model name
-    model_name = model or _get_env("GROQ_MODEL", "openai/gpt-oss-20b")
+    model_name = get_model_name(model)
     provider = os.environ.get("LLM_PROVIDER", "groq")
 
     # Only Groq is supported at this time; unsupported providers get a clear error.
