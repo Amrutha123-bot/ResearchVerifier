@@ -31,8 +31,12 @@ def get_embedding_model():
         )
 
     try:
+        model_path = os.environ.get(
+            "EMBEDDING_MODEL_PATH", MODEL_NAME
+        )
+
         model = SentenceTransformer(
-            MODEL_NAME,
+            model_path,
             device="cpu",
             local_files_only=True,
         )

@@ -15,7 +15,7 @@ from common.qdrant_client import check_qdrant
 
 from services.gateway.routers.submissions import router as submissions_router
 from services.gateway.routers.claims import router as claims_router
-
+from services.gateway.routers.documents import router as documents_router
 
 def create_app(db_initializer=init_db):
 
@@ -33,7 +33,7 @@ def create_app(db_initializer=init_db):
 
     app.include_router(submissions_router)
     app.include_router(claims_router)
-
+    app.include_router(documents_router)
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
 

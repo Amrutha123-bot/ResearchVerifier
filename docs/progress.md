@@ -1,4 +1,4 @@
-# Research Verifier — Progress Tracking
+﻿# Research Verifier â€” Progress Tracking
 
 **Updated**: 2026-12-14
 **Active Plan**: Master Playbook v3.0 (docs/playbook.md)
@@ -10,7 +10,7 @@
 
 ## Sprint Overview
 
-**Timeline**: Day 1 (2026-12-09) → Day 15 (2026-12-23)
+**Timeline**: Day 1 (2026-12-09) â†’ Day 15 (2026-12-23)
 **Current Day**: Day 1 completion (documentation and validation)
 **Goal**: AI-powered multi-source claim verification platform
 
@@ -18,66 +18,66 @@
 
 ## Day-by-Day Progress
 
-### Day 1 — Foundation (2026-12-09 to 2026-12-14)
+### Day 1 â€” Foundation (2026-12-09 to 2026-12-14)
 
 | Task | Status | Verified | Notes |
 |------|--------|----------|-------|
-| Development environment setup | ✅ Done | Yes | Windows 11, WSL2, Docker Desktop |
-| Git repository | ✅ Done | Yes | GitHub repo created, cloned |
-| Groq connectivity | ✅ Done | Yes | API tested, openai/gpt-oss-20b |
-| Tavily connectivity | ✅ Done | Yes | API tested via scripts/test_tavily.py |
-| OpenAlex initial connectivity | ✅ Done | Yes | API tested via scripts/test_openalex.py |
-| PostgreSQL independent test | ✅ Done | Yes | Container health check passed |
-| Redis independent test | ✅ Done | Yes | Container health check passed |
-| RabbitMQ independent test | ✅ Done | Yes | Container health check passed |
-| Qdrant independent test | ✅ Done | Yes | Container health check passed |
-| FastAPI dependency health test | ✅ Done | Yes | Import test passed |
-| Original architecture drafted | ✅ Done | Yes | docs/design.md created |
-| Competitor intelligence archived | ✅ Done | Yes | Moved to docs/archive/ |
-| Original golden dataset restored | ✅ Done | Yes | golden_set.csv with 10 claims |
-| n8n Compose configuration present | ✅ Done | Yes | In docker-compose.yml |
-| Finalize active documentation | 🔄 In Progress | — | CLAUDE.md, AGENTS.md, GEMINI.md, design.md, decisions.md updated |
-| Record progress and learning backlogs | 🔄 In Progress | — | Progress tracker created; LEARNINGS.md retained as historical |
-| Validate golden dataset | ⏳ Pending | No | pdfplumber unavailable; source validation deferred to Day 4 |
-| Final Day 1 commit | ⏳ Pending | — | After documentation complete |
+| Development environment setup | âœ… Done | Yes | Windows 11, WSL2, Docker Desktop |
+| Git repository | âœ… Done | Yes | GitHub repo created, cloned |
+| Groq connectivity | âœ… Done | Yes | API tested, openai/gpt-oss-20b |
+| Tavily connectivity | âœ… Done | Yes | API tested via scripts/test_tavily.py |
+| OpenAlex initial connectivity | âœ… Done | Yes | API tested via scripts/test_openalex.py |
+| PostgreSQL independent test | âœ… Done | Yes | Container health check passed |
+| Redis independent test | âœ… Done | Yes | Container health check passed |
+| RabbitMQ independent test | âœ… Done | Yes | Container health check passed |
+| Qdrant independent test | âœ… Done | Yes | Container health check passed |
+| FastAPI dependency health test | âœ… Done | Yes | Import test passed |
+| Original architecture drafted | âœ… Done | Yes | docs/design.md created |
+| Competitor intelligence archived | âœ… Done | Yes | Moved to docs/archive/ |
+| Original golden dataset restored | âœ… Done | Yes | golden_set.csv with 10 claims |
+| n8n Compose configuration present | âœ… Done | Yes | In docker-compose.yml |
+| Finalize active documentation | ðŸ”„ In Progress | â€” | CLAUDE.md, AGENTS.md, GEMINI.md, design.md, decisions.md updated |
+| Record progress and learning backlogs | ðŸ”„ In Progress | â€” | Progress tracker created; LEARNINGS.md retained as historical |
+| Validate golden dataset | â³ Pending | No | pdfplumber unavailable; source validation deferred to Day 4 |
+| Final Day 1 commit | â³ Pending | â€” | After documentation complete |
 
 **Day 1 Completion**: 13/17 tasks verified complete. 4 tasks pending (all documentation/validation).
 
 ---
 
-### Day 2 — n8n and Groq (Planned)
+### Day 2 â€” n8n and Groq (Planned)
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Start and validate n8n | ⏳ Planned | n8n in docker-compose.yml, runtime validation needed |
-| Configure Groq credentials securely | ⏳ Planned | .env configured, test in n8n |
-| Build claim extraction workflow | ⏳ Planned | n8n workflow calling Groq API |
-| Define structured JSON output | ⏳ Planned | Claim extraction schema |
-| Test three sample inputs | ⏳ Planned | From golden_set.csv |
-| Test invalid input and malformed output | ⏳ Planned | Error handling |
-| Export workflow without secrets | ⏳ Planned | n8n workflow export |
+| Start and validate n8n | â³ Planned | n8n in docker-compose.yml, runtime validation needed |
+| Configure Groq credentials securely | â³ Planned | .env configured, test in n8n |
+| Build claim extraction workflow | â³ Planned | n8n workflow calling Groq API |
+| Define structured JSON output | â³ Planned | Claim extraction schema |
+| Test three sample inputs | â³ Planned | From golden_set.csv |
+| Test invalid input and malformed output | â³ Planned | Error handling |
+| Export workflow without secrets | â³ Planned | n8n workflow export |
 
 ---
 
-### Day 3 — FastAPI and PostgreSQL (Planned)
+### Day 3 â€” FastAPI and PostgreSQL (Planned)
 
 | Task | Status | Notes |
 |------|--------|-------|
-| Database models and schemas | ⏳ Planned | SQLAlchemy models per design.md |
-| Persistent submissions and claims | ⏳ Planned | CRUD operations |
-| Claim review and approval endpoints | ⏳ Planned | PATCH /claims/{id}, POST /submissions/{id}/verify |
-| Results and job status endpoints | ⏳ Planned | GET /claims/{id}, GET /submissions/{id} |
-| Gateway Dockerfile | ⏳ Planned | Multi-stage build |
-| API and database tests | ⏳ Planned | pytest with test database |
+| Database models and schemas | â³ Planned | SQLAlchemy models per design.md |
+| Persistent submissions and claims | â³ Planned | CRUD operations |
+| Claim review and approval endpoints | â³ Planned | PATCH /claims/{id}, POST /submissions/{id}/verify |
+| Results and job status endpoints | â³ Planned | GET /claims/{id}, GET /submissions/{id} |
+| Gateway Dockerfile | â³ Planned | Multi-stage build |
+| API and database tests | â³ Planned | pytest with test database |
 
 ---
 
-### Days 4-15 — Remaining Sprint (Planned)
+### Days 4-15 â€” Remaining Sprint (Planned)
 
 Per Master Playbook v3.0 checklist:
-- **Day 4**: Evidence Collection (PDF extraction, Tavily, OpenAlex, golden set → 20)
-- **Day 5**: Qdrant and RAG (chunking, embeddings, indexing, retrieval, golden set → 30)
-- **Day 6**: LangGraph Agent (workflow, tools, verdicts, contradictions, baseline eval, golden set → 40)
+- **Day 4**: Evidence Collection (PDF extraction, Tavily, OpenAlex, golden set â†’ 20)
+- **Day 5**: Qdrant and RAG (chunking, embeddings, indexing, retrieval, golden set â†’ 30)
+- **Day 6**: LangGraph Agent (workflow, tools, verdicts, contradictions, baseline eval, golden set â†’ 40)
 - **Day 7**: Redis (caching, rate limiting, job status, latency measurement)
 - **Day 8**: RabbitMQ Workers (async ingestion/verification, idempotency, DLQ)
 - **Day 9**: Chaos Test (worker crash recovery, poison messages, provider failures)
@@ -143,25 +143,25 @@ Per Master Playbook v3.0 checklist:
 
 | File | Purpose | Status |
 |------|---------|--------|
-| docs/design.md | Technical architecture | ✅ Current |
-| docs/decisions.md | Architecture decision log | ✅ Current (17 decisions) |
-| docs/playbook.md | Master Playbook v3.0 | ✅ Current (local changes) |
-| docs/progress.md | This file | ✅ Created |
-| docs/handoff.md | Original project reference | ✅ Archived |
-| LEARNINGS.md | Historical learning notes | ✅ Current (Day 1) |
-| golden_set.csv | 10 test claims | ✅ Structurally valid |
-| docker-compose.yml | Infrastructure | ✅ Core + n8n |
-| .env.example | Config template | ✅ Current |
-| CLAUDE.md / AGENTS.md / GEMINI.md | Agent instructions | ✅ Updated |
+| docs/design.md | Technical architecture | âœ… Current |
+| docs/decisions.md | Architecture decision log | âœ… Current (17 decisions) |
+| docs/playbook.md | Master Playbook v3.0 | âœ… Current (local changes) |
+| docs/progress.md | This file | âœ… Created |
+| docs/handoff.md | Original project reference | âœ… Archived |
+| LEARNINGS.md | Historical learning notes | âœ… Current (Day 1) |
+| golden_set.csv | 10 test claims | âœ… Structurally valid |
+| docker-compose.yml | Infrastructure | âœ… Core + n8n |
+| .env.example | Config template | âœ… Current |
+| CLAUDE.md / AGENTS.md / GEMINI.md | Agent instructions | âœ… Updated |
 
 ---
 
 ## Next Actions (Priority Order)
 
-1. **Complete Day 1 documentation** — Finalize all .md files, commit playbook.md changes
-2. **Validate golden dataset** — Install pdfplumber on Day 4, verify 10 claims against PDFs
-3. **Day 2 kickoff** — Start n8n runtime validation, build Groq extraction workflow
-4. **Provider quota check** — Verify Groq, Tavily, OpenAlex free-tier limits
+1. **Complete Day 1 documentation** â€” Finalize all .md files, commit playbook.md changes
+2. **Validate golden dataset** â€” Install pdfplumber on Day 4, verify 10 claims against PDFs
+3. **Day 2 kickoff** â€” Start n8n runtime validation, build Groq extraction workflow
+4. **Provider quota check** â€” Verify Groq, Tavily, OpenAlex free-tier limits
 ## Day 2 - n8n and Groq Integration
 
 ### Implementation
@@ -970,7 +970,7 @@ The complete automated regression suite passed with 320 tests and zero failures.
 Redis integration is partially complete. Cache expiration, invalidation, concurrency, job-status integration, recovery testing and conceptual learning remain pending.
 
 The project will proceed to RabbitMQ only after the required Redis validation tasks have been completed.
-## Day 7 — Redis Final Checkpoint (2026-12-22)
+## Day 7 â€” Redis Final Checkpoint (2026-12-22)
 
 ### Implementation
 - [x] Redis connection pooling.
@@ -999,6 +999,251 @@ The project will proceed to RabbitMQ only after the required Redis validation ta
 - [ ] Redis job-status integration verification.
 
 ### Next Milestone
-Day 8 — RabbitMQ producers, consumers and asynchronous jobs.
+Day 8 â€” RabbitMQ producers, consumers and asynchronous jobs.
 
 This checkpoint supersedes earlier Redis status summaries.
+
+
+
+## Day 8 — RabbitMQ Integration and Asynchronous PDF Ingestion
+
+**Date:** 2026-12-25
+
+### Implementation
+
+#### RabbitMQ Infrastructure and Queue Configuration
+
+- Integrated RabbitMQ into the Docker Compose application environment.
+- Configured a durable `document_ingestion` queue.
+- Created a durable direct dead-letter exchange.
+- Created a durable `document_ingestion_dlq` dead-letter queue.
+- Configured the ingestion queue with dead-letter exchange and routing-key arguments.
+- Configured the dead-letter routing key as `document_ingestion_dlq`.
+- Verified RabbitMQ service health.
+- Verified that the ingestion worker successfully connects to RabbitMQ and consumes messages.
+
+#### Reliable Message Publishing
+
+- Implemented document-ingestion message publishing.
+- Configured persistent message delivery using `delivery_mode=2`.
+- Enabled publisher confirmations.
+- Configured mandatory message publishing to detect unroutable messages.
+- Integrated message publishing into the PDF upload workflow.
+- Configured the upload endpoint to publish ingestion jobs after the document database record is committed.
+- Executed synchronous RabbitMQ publishing through FastAPI's `run_in_threadpool()` to avoid blocking asynchronous request handling.
+
+#### PDF Upload and Asynchronous Processing
+
+- Implemented PDF upload validation.
+- Validated the PDF file extension.
+- Validated the PDF magic header (`%PDF-`).
+- Added non-empty file validation.
+- Configured a maximum upload size of 25 MB.
+- Stored uploaded PDFs using UUID-based filenames.
+- Created document database records with an initial `queued` status.
+- Published document-ingestion jobs to RabbitMQ.
+- Returned HTTP 202 after successful job publication.
+- Separated document upload acceptance from background PDF processing.
+- Configured the worker to process documents independently of the gateway request lifecycle.
+
+#### Worker Consumer and Message Acknowledgement
+
+- Implemented the RabbitMQ ingestion worker.
+- Configured manual message acknowledgement using `auto_ack=False`.
+- Configured consumer prefetch count to 1.
+- Implemented JSON message parsing.
+- Added document UUID validation.
+- Added upload-directory path validation.
+- Verified that the referenced PDF exists before processing.
+- Retrieved the corresponding document record from PostgreSQL.
+- Updated document processing status to `indexing`.
+- Invoked the PDF indexing pipeline.
+- Updated the document status after successful indexing.
+- Implemented ACK handling after successful processing.
+- Implemented NACK handling with `requeue=False` when processing fails.
+- Routed rejected messages to the configured dead-letter queue.
+
+#### PDF Indexing and Vector Storage
+
+- Integrated the RabbitMQ worker with the existing PDF indexing pipeline.
+- Updated the indexer to accept an optional database document ID.
+- Passed the database document ID from the worker into the indexing operation.
+- Preserved the existing document parsing, chunking and embedding workflow.
+- Stored document chunks and embeddings in the existing storage infrastructure.
+- Verified successful indexing using PostgreSQL and Qdrant.
+
+#### Upload Failure-Handling Improvements
+
+- Implemented conditional document-status updates after message-publishing failures.
+- Prevented the gateway from overwriting a worker status that had already advanced beyond `queued`.
+- Preserved uploaded PDF files when a database record had already been committed.
+- Avoided deleting source PDFs after uncertain message-publishing outcomes.
+- Added automated regression tests for upload status preservation and queue-publishing failure handling.
+
+#### Docker and Model Configuration
+
+- Configured the local Hugging Face embedding model directory.
+- Configured `EMBEDDING_MODEL_PATH` for the gateway and ingestion worker.
+- Mounted the local embedding model directory into both containers as read-only.
+- Kept the model weights outside Git using `.gitignore`.
+- Validated the Docker Compose configuration.
+- Successfully built the gateway Docker image.
+- Successfully built the ingest-worker Docker image.
+
+### RabbitMQ Ingestion Workflow
+
+1. Receive a PDF upload request through FastAPI.
+2. Validate the uploaded PDF file.
+3. Generate a UUID-based filename.
+4. Store the uploaded PDF in the shared uploads directory.
+5. Create and commit the document database record with `queued` status.
+6. Publish a persistent ingestion message to RabbitMQ.
+7. Confirm successful message publishing.
+8. Return HTTP 202 with the document ID.
+9. The RabbitMQ worker receives the ingestion message.
+10. Validate the message and document UUID.
+11. Verify that the PDF exists within the permitted uploads directory.
+12. Retrieve the document record from PostgreSQL.
+13. Change the document status to `indexing`.
+14. Execute PDF parsing, chunking and embedding.
+15. Store document chunks and vectors.
+16. Update the document status after successful indexing.
+17. ACK the RabbitMQ message.
+18. If processing fails, NACK the message without requeue.
+19. RabbitMQ routes the rejected message to the configured DLQ.
+
+### Dead-Letter Queue Validation
+
+- Published a controlled test message referencing a deliberately nonexistent PDF.
+- Used a UUID that did not correspond to a PostgreSQL document record.
+- Verified that the worker logged a `FileNotFoundError`.
+- Verified that the worker rejected the message without requeue.
+- Verified that the dead-letter queue count increased from 2 to 3.
+- Verified that the ingestion queue had 0 ready messages and 0 unacknowledged messages after the test.
+- Preserved all three messages in the DLQ.
+
+**Testing limitation:** This test validates message rejection and dead-letter routing. It does not validate bounded retries, backoff or worker-crash recovery.
+
+### Automated Test Results
+
+| Test category | Result |
+|---|---:|
+| PDF upload regression tests | 2 passed |
+| API regression suite | 47 passed |
+| Full automated regression suite | 328 passed |
+| Full regression suite duration | 30.22 seconds |
+| Failed tests | 0 |
+| Docker Compose configuration validation | Passed |
+| Gateway Docker image build | Passed |
+| Ingest-worker Docker image build | Passed |
+
+**Testing note:** The 328-test result is the recorded full regression run after the RabbitMQ changes. Docker image builds confirm successful image construction, not complete production runtime validation.
+
+### End-to-End Ingestion Validation
+
+| Validation | Observed result |
+|---|---|
+| PDF upload | Successful |
+| HTTP response | 202 Accepted |
+| PostgreSQL document status | `indexed` |
+| Pages processed | 20 |
+| Document chunks | 18 |
+| Qdrant vectors | 18 |
+| Worker execution | Successful |
+| RabbitMQ message acknowledgement | Successful |
+
+### Problems Encountered and Resolved
+
+- Improved upload handling to avoid overwriting document status after a worker had already started processing.
+- Added conditional status updates when message publishing fails.
+- Preserved uploaded source files when the document database record had already been committed.
+- Added regression coverage for upload status preservation.
+- Verified that the worker rejects invalid or missing PDF paths.
+- Verified that rejected messages reach the configured dead-letter queue.
+- Kept local embedding model weights outside Git while making them available to Docker containers.
+- Rebuilt the gateway and ingestion worker images after the implementation changes.
+
+### Main Files
+
+- common/mq.py
+- common/embeddings.py
+- common/chunking.py
+- common/config.py
+- services/gateway/main.py
+- services/gateway/routers/documents.py
+- services/ingest_worker/worker.py
+- services/ingest_worker/indexer.py
+- docker-compose.yml
+- .gitignore
+- requirements.txt
+
+### Automated Test Files
+
+- tests/test_api.py
+- tests/conftest.py
+
+### Learning Backlog
+
+- [ ] RabbitMQ architecture and message brokers.
+- [ ] Exchanges, queues and bindings.
+- [ ] Direct, fanout, topic and headers exchanges.
+- [ ] Producers and consumers.
+- [ ] Persistent messages and durable queues.
+- [ ] Publisher confirms and mandatory publishing.
+- [ ] Manual ACK, NACK and message rejection.
+- [ ] Prefetch count and consumer fairness.
+- [ ] Dead-letter exchanges and dead-letter queues.
+- [ ] Message redelivery and delivery guarantees.
+- [ ] At-most-once, at-least-once and exactly-once processing concepts.
+- [ ] Idempotent message processing.
+- [ ] Retry queues, TTL and exponential backoff.
+- [ ] Worker concurrency and competing consumers.
+- [ ] RabbitMQ connection recovery.
+- [ ] Database transactions and the transactional outbox pattern.
+- [ ] RabbitMQ versus Kafka and their different responsibilities.
+- [ ] Monitoring queue depth, consumers and unacknowledged messages.
+
+### Limitations and Pending Work
+
+- Duplicate-delivery/idempotency handling has not been implemented and validated.
+- Worker crash/restart recovery has not been tested.
+- Bounded retries and exponential backoff have not been implemented.
+- The current failure path sends rejected messages directly to the DLQ.
+- The database-commit-to-message-publish gap still requires transactional outbox handling.
+- Provider failure and rate-limit recovery remain pending.
+- Asynchronous claim verification and verdict persistence remain pending.
+- The two earlier failed PDF jobs have not been conclusively diagnosed.
+- Embedding model provisioning for a separate production deployment remains unresolved.
+- RabbitMQ conceptual learning remains incomplete.
+- Production monitoring and distributed failure testing remain pending.
+
+### Next Milestone
+
+Day 9 — Reliability Engineering.
+
+- Implement idempotent duplicate-delivery handling.
+- Test safe processing after duplicate message delivery.
+- Implement bounded retries and exponential backoff.
+- Validate worker crash/restart recovery.
+- Perform controlled chaos testing.
+- Investigate transactional outbox implementation.
+- Test provider failures and recovery.
+- Verify that no document or job is silently lost during failure scenarios.
+
+### Checkpoint Status
+
+RabbitMQ-based asynchronous PDF ingestion has been implemented and validated locally.
+
+The gateway accepts PDF uploads, stores document records, publishes persistent RabbitMQ jobs and returns HTTP 202. The ingestion worker processes documents using manual acknowledgement and updates document indexing status.
+
+A successful end-to-end test verified a 20-page PDF, 18 PostgreSQL chunks and 18 Qdrant vectors. A controlled failure test verified dead-letter routing.
+
+The full automated regression suite passed with 328 tests. Docker Compose configuration validation and both Docker image builds also succeeded.
+
+**Day 8 outcome: Core RabbitMQ integration is complete and closed. Advanced reliability engineering remains assigned to Day 9.**
+
+### Git Checkpoint
+
+- [ ] Review the complete Git diff.
+- [ ] Verify that `.env` and local model weights are excluded.
+- [ ] Commit the reviewed Day 8 implementation and documentation.

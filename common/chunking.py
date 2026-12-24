@@ -1,6 +1,6 @@
 
 """Tokenizer-based, page-aware chunking for Research Verifier."""
-
+import os
 from functools import lru_cache
 
 from transformers import AutoTokenizer
@@ -16,8 +16,12 @@ MAX_SEQUENCE_LENGTH = 512
 def get_tokenizer():
     """Load and reuse the locally cached tokenizer."""
 
+    model_path = os.environ.get(
+        "EMBEDDING_MODEL_PATH", MODEL_NAME
+    )
+
     tokenizer = AutoTokenizer.from_pretrained(
-        MODEL_NAME,
+        model_path,
         local_files_only=True,
         use_fast=True,
     )

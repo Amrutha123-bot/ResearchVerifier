@@ -734,3 +734,79 @@ def test_api_database_isolation(client, db_session):
 
     assert saved is not None
     assert saved.input_text == data["input_text"]
+
+
+# --------------------------------------------------
+# Document upload reliability
+# --------------------------------------------------
+
+def test_upload_pdf_preserves_worker_status(
+    client, db_session, monkeypatch, tmp_path
+):
+    import services.gateway.routers.documents as documents_router
+
+    monkeypatch.setattr(documents_router, "UPLOAD_DIR", tmp_path)
+
+    async def run_inline(func, *args):
+        return func(*args)
+
+    monkeypatch.setattr(documents_router, "run_in_threadpool", run_inline)
+
+    def fake_publish(document_id, file_path):
+        document = db_session.get(
+            Document, UUID(document_id), populate_existing=True
+        )
+        assert document.status == "queued"
+        document.status = "indexed"
+        db_session.commit()
+
+    monkeypatch.setattr(
+        documents_router, "publish_ingestion_job", fake_publish
+    )
+
+    response = client.post(
+        "/documents/",
+        files={"file": ("sample.pdf", b"%PDF-1.4\\nTest PDF", "application/pdf")},
+    )
+
+    assert response.status_code == 202, response.text
+    document_id = UUID(response.json()["document_id"])
+
+    saved = db_session.get(Document, document_id, populate_existing=True)
+    assert saved.status == "indexed"
+    assert (tmp_path / f"{document_id}.pdf").exists()
+
+
+def test_upload_pdf_queue_failure_preserves_file(
+    client, db_session, monkeypatch, tmp_path
+):
+    import services.gateway.routers.documents as documents_router
+
+    monkeypatch.setattr(documents_router, "UPLOAD_DIR", tmp_path)
+
+    async def run_inline(func, *args):
+        return func(*args)
+
+    monkeypatch.setattr(documents_router, "run_in_threadpool", run_inline)
+
+    def failed_publish(document_id, file_path):
+        raise RuntimeError("Simulated RabbitMQ publication failure.")
+
+    monkeypatch.setattr(
+        documents_router, "publish_ingestion_job", failed_publish
+    )
+
+    response = client.post(
+        "/documents/",
+        files={"file": ("sample.pdf", b"%PDF-1.4\\nTest PDF", "application/pdf")},
+    )
+
+    assert response.status_code == 503
+
+    saved_documents = (
+        db_session.query(Document)
+        .filter(Document.status == "queue_failed")
+        .all()
+    )
+    assert len(saved_documents) == 1
+    assert (tmp_path / f"{saved_documents[0].id}.pdf").exists()

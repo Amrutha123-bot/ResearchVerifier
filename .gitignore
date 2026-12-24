@@ -45,3 +45,6 @@ data/*
 
 # Track the curated golden evaluation dataset
 !/data/golden_set.csv
+
+# Local Hugging Face model weights (provision separately for deployment)
+/models/

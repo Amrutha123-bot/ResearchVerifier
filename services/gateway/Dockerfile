@@ -7,12 +7,13 @@ WORKDIR /app
 
 # Install dependencies before copying application code
 COPY ./requirements.txt ./requirements.txt
-
+RUN python -m pip install --no-cache-dir --timeout 120 --retries 10 torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
 RUN pip install --no-cache-dir --timeout 120 --retries 10 -r requirements.txt
 
 # Copy application code
 COPY ./common ./common
 COPY ./services/gateway ./services/gateway
+COPY ./services/ingest_worker ./services/ingest_worker
 
 EXPOSE 8000
 

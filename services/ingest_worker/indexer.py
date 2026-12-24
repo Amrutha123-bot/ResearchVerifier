@@ -35,7 +35,11 @@ def _ensure_collection(client) -> None:
         )
 
 
-def index_pdf(pdf_path: str | Path, db) -> dict:
+def index_pdf(
+    pdf_path: str | Path,
+    db,
+    document_id: uuid.UUID | None = None,
+) -> dict:
     """Extract, embed and index a PDF in PostgreSQL and Qdrant."""
 
     path = Path(pdf_path)
@@ -43,7 +47,7 @@ def index_pdf(pdf_path: str | Path, db) -> dict:
     if not path.is_file():
         raise FileNotFoundError(f"PDF not found: {path}")
 
-    document_id = _document_id(path)
+    document_id = document_id or _document_id(path)
 
     pages = extract_pdf_pages(path)
     chunks = chunk_pages(pages)

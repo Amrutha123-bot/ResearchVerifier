@@ -106,16 +106,16 @@ Output: Evidence-backed verdicts and cited reports.
 - [ ] Cached versus uncached latency
 
 ### Day 8 - RabbitMQ
-- [ ] Asynchronous ingestion jobs
+- [x] Asynchronous ingestion jobs
 - [ ] Asynchronous extraction and verification
-- [ ] Durable queues and persistent messages
-- [ ] Manual acknowledgements
+- [x] Durable queues and persistent messages
+- [x] Manual acknowledgements
 - [ ] Idempotent workers
-- [ ] End-to-end asynchronous workflow
+- [x] End-to-end asynchronous workflow (document-ingestion path only)
 
 ### Day 9 - Failure Recovery
 - [ ] Bounded retries and exponential backoff
-- [ ] Dead-letter queues
+- [x] Dead-letter queues (controlled poison-message test)
 - [ ] Worker crash and restart tests
 - [ ] Duplicate delivery tests
 - [ ] Provider failure and rate-limit tests
@@ -486,6 +486,8 @@ Read CLAUDE.md and docs/design.md. Goal: add RabbitMQ (image rabbitmq:3-manageme
 ```
 
 **Check it works:** upload a large PDF. The API returns immediately, the worker logs show processing, and the RabbitMQ UI shows messages moving through the queue. `GET /claims/{id}` goes from `queued` to `done`.
+
+**Verified implementation boundary (2026-12-25):** The document-ingestion path is asynchronous and verified end to end: `POST /documents` returns HTTP 202, the worker processes the PDF, PostgreSQL records `indexed`, and Qdrant contains the expected vectors. The ingestion queue is `document_ingestion`; its durable dead-letter queue is `document_ingestion_dlq`. Successful processing uses manual ACK; a controlled missing-file job was rejected and routed to the DLQ. Asynchronous claim verification is not implemented/verified in this checkpoint. Duplicate-delivery idempotency and worker-crash recovery are also not yet proven. The compact checklist items for asynchronous extraction/verification and idempotent workers therefore remain unchecked.
 
 **Be able to explain:** What does an ack mean? What happens to an unacked message if the worker dies? Why is `prefetch=1` useful?
 
