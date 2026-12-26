@@ -2,7 +2,7 @@ import pika
 from common.config import RABBITMQ_URL
 
 import json
-
+from common.document_leases import DEFAULT_LEASE_SECONDS
 
 
 def get_connection():
@@ -27,6 +27,14 @@ INGEST_QUEUE = "document_ingestion"
 INGEST_DLX = "document_ingestion_dlx"
 INGEST_DLQ = "document_ingestion_dlq"
 
+LEASE_RECOVERY_QUEUE = "document_ingestion_lease_recovery"
+LEASE_RECOVERY_TTL_MS = (DEFAULT_LEASE_SECONDS + 10) * 1000
+
+RETRY_QUEUES = [
+    ("document_ingestion_retry_10s", 10_000),
+    ("document_ingestion_retry_30s", 30_000),
+    ("document_ingestion_retry_60s", 60_000),
+]
 
 def declare_ingestion_topology(channel):
     """Declare durable ingestion and dead-letter queues."""
@@ -54,6 +62,25 @@ def declare_ingestion_topology(channel):
         arguments={
             "x-dead-letter-exchange": INGEST_DLX,
             "x-dead-letter-routing-key": INGEST_DLQ,
+        },
+    )
+    for queue_name, ttl in RETRY_QUEUES:
+        channel.queue_declare(
+            queue=queue_name,
+            durable=True,
+            arguments={
+                "x-message-ttl": ttl,
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": INGEST_QUEUE,
+            },
+        )
+    channel.queue_declare(
+        queue=LEASE_RECOVERY_QUEUE,
+        durable=True,
+        arguments={
+            "x-message-ttl": LEASE_RECOVERY_TTL_MS,
+            "x-dead-letter-exchange": "",
+            "x-dead-letter-routing-key": INGEST_QUEUE,
         },
     )
 
@@ -84,6 +111,60 @@ def publish_ingestion_job(document_id: str, file_path: str) -> None:
             ),
             mandatory=True,
         )
+    finally:
+        if connection.is_open:
+            connection.close()
+def publish_retry_message(payload: dict, retry_queue: str) -> None:
+    """Publish a persistent message to a delayed retry queue."""
+
+    allowed_queues = {queue_name for queue_name, _ in RETRY_QUEUES}
+
+    if retry_queue not in allowed_queues:
+        raise ValueError(f"Invalid retry queue: {retry_queue}")
+
+    connection = get_connection()
+
+    try:
+        channel = connection.channel()
+        declare_ingestion_topology(channel)
+        channel.confirm_delivery()
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=retry_queue,
+            body=json.dumps(payload),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+            ),
+            mandatory=True,
+        )
+
+    finally:
+        if connection.is_open:
+            connection.close()
+
+def publish_lease_recovery_message(payload: dict) -> None:
+    """Publish a persistent message for delayed lease recovery."""
+
+    connection = get_connection()
+
+    try:
+        channel = connection.channel()
+        declare_ingestion_topology(channel)
+        channel.confirm_delivery()
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=LEASE_RECOVERY_QUEUE,
+            body=json.dumps(payload),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+            ),
+            mandatory=True,
+        )
+
     finally:
         if connection.is_open:
             connection.close()

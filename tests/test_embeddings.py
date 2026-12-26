@@ -7,7 +7,10 @@ import numpy as np
 import pytest
 
 from common import embeddings as emb
-
+from services.ingest_worker.errors import (
+    PermanentIngestionError,
+    RetryableIngestionError,
+)
 
 DIM = emb.EMBEDDING_DIM
 UNIT = np.ones(DIM, dtype=np.float32) / np.sqrt(DIM)
@@ -67,7 +70,7 @@ def test_unsupported_model(monkeypatch, mock_model):
     constructor, _ = mock_model
     monkeypatch.setenv("EMBEDDING_MODEL", "unsupported-model")
 
-    with pytest.raises(RuntimeError, match="Unsupported"):
+    with pytest.raises(PermanentIngestionError, match="Unsupported"):
         emb.get_embedding_model()
 
     constructor.assert_not_called()
@@ -309,7 +312,7 @@ def test_model_loading_failure(mock_model):
     constructor, _ = mock_model
     constructor.side_effect = RuntimeError("Model unavailable")
 
-    with pytest.raises(RuntimeError, match="Failed to load"):
+    with pytest.raises(RetryableIngestionError, match="Failed to load"):
         emb.get_embedding_model()
 
 
@@ -317,5 +320,5 @@ def test_encoding_failure(mock_model):
     _, model = mock_model
     model.encode.side_effect = RuntimeError("Encoding failed")
 
-    with pytest.raises(RuntimeError, match="generation failed"):
+    with pytest.raises(RetryableIngestionError, match="generation failed"):
         emb.embed_texts(["text"])

@@ -18,6 +18,7 @@ from common.models import (
     EvidenceClassification,
     SourceType,
     ContentType,
+    OutboxEvent,
 )
 
 
@@ -703,7 +704,8 @@ def test_injected_startup_initializer():
         calls.append("initialized")
 
     app = create_app(
-        db_initializer=test_initializer
+        db_initializer=test_initializer,
+        enable_outbox_dispatcher=False,
     )
 
     assert calls == []
@@ -740,73 +742,74 @@ def test_api_database_isolation(client, db_session):
 # Document upload reliability
 # --------------------------------------------------
 
-def test_upload_pdf_preserves_worker_status(
+def test_upload_pdf_persists_document_and_outbox_event(
     client, db_session, monkeypatch, tmp_path
 ):
     import services.gateway.routers.documents as documents_router
 
     monkeypatch.setattr(documents_router, "UPLOAD_DIR", tmp_path)
 
-    async def run_inline(func, *args):
-        return func(*args)
-
-    monkeypatch.setattr(documents_router, "run_in_threadpool", run_inline)
-
-    def fake_publish(document_id, file_path):
-        document = db_session.get(
-            Document, UUID(document_id), populate_existing=True
-        )
-        assert document.status == "queued"
-        document.status = "indexed"
-        db_session.commit()
-
-    monkeypatch.setattr(
-        documents_router, "publish_ingestion_job", fake_publish
-    )
-
     response = client.post(
         "/documents/",
-        files={"file": ("sample.pdf", b"%PDF-1.4\\nTest PDF", "application/pdf")},
+        files={"file": ("sample.pdf", b"%PDF-1.4\nTest PDF", "application/pdf")},
     )
 
     assert response.status_code == 202, response.text
-    document_id = UUID(response.json()["document_id"])
 
+    document_id = UUID(response.json()["document_id"])
     saved = db_session.get(Document, document_id, populate_existing=True)
-    assert saved.status == "indexed"
+
+    assert saved is not None
+    assert saved.status == "queued"
+
+    event = (
+        db_session.query(OutboxEvent)
+        .filter(OutboxEvent.aggregate_id == document_id)
+        .one()
+    )
+
+    assert event.event_type == "document.ingestion.requested"
+    assert event.status == "pending"
+    assert event.attempts == 0
+    assert event.payload["document_id"] == str(document_id)
+    assert event.payload["file_path"] == str(tmp_path / f"{document_id}.pdf")
     assert (tmp_path / f"{document_id}.pdf").exists()
 
 
-def test_upload_pdf_queue_failure_preserves_file(
+def test_multiple_uploads_create_separate_outbox_events(
     client, db_session, monkeypatch, tmp_path
 ):
     import services.gateway.routers.documents as documents_router
 
     monkeypatch.setattr(documents_router, "UPLOAD_DIR", tmp_path)
 
-    async def run_inline(func, *args):
-        return func(*args)
+    document_ids = []
 
-    monkeypatch.setattr(documents_router, "run_in_threadpool", run_inline)
+    for filename in ("first.pdf", "second.pdf"):
+        response = client.post(
+            "/documents/",
+            files={"file": (filename, b"%PDF-1.4\nTest PDF", "application/pdf")},
+        )
 
-    def failed_publish(document_id, file_path):
-        raise RuntimeError("Simulated RabbitMQ publication failure.")
+        assert response.status_code == 202, response.text
+        document_ids.append(UUID(response.json()["document_id"]))
 
-    monkeypatch.setattr(
-        documents_router, "publish_ingestion_job", failed_publish
-    )
+    assert document_ids[0] != document_ids[1]
 
-    response = client.post(
-        "/documents/",
-        files={"file": ("sample.pdf", b"%PDF-1.4\\nTest PDF", "application/pdf")},
-    )
-
-    assert response.status_code == 503
-
-    saved_documents = (
-        db_session.query(Document)
-        .filter(Document.status == "queue_failed")
+    events = (
+        db_session.query(OutboxEvent)
+        .filter(OutboxEvent.aggregate_id.in_(document_ids))
         .all()
     )
-    assert len(saved_documents) == 1
-    assert (tmp_path / f"{saved_documents[0].id}.pdf").exists()
+
+    assert len(events) == 2
+
+    events_by_document = {event.aggregate_id: event for event in events}
+
+    for document_id in document_ids:
+        event = events_by_document[document_id]
+        assert event.status == "pending"
+        assert event.payload["document_id"] == str(document_id)
+        assert event.payload["file_path"] == str(
+            tmp_path / f"{document_id}.pdf"
+        )

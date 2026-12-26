@@ -1,10 +1,11 @@
-
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from redis.exceptions import RedisError
-from fastapi.responses import JSONResponse
 
 from common.database import init_db
 from common.db import check_postgres
@@ -12,17 +13,57 @@ from common.redis_client import check_redis
 from common.rate_limiter import check_rate_limit
 from common.mq import check_rabbitmq
 from common.qdrant_client import check_qdrant
+from common.outbox import dispatch_one
 
 from services.gateway.routers.submissions import router as submissions_router
 from services.gateway.routers.claims import router as claims_router
 from services.gateway.routers.documents import router as documents_router
 
-def create_app(db_initializer=init_db):
+logger = logging.getLogger(__name__)
+
+
+async def outbox_dispatch_loop():
+    while True:
+        try:
+            dispatched = await run_in_threadpool(dispatch_one)
+
+            if not dispatched:
+                await asyncio.sleep(1)
+
+        except asyncio.CancelledError:
+            raise
+
+        except Exception:
+            logger.exception(
+                "Unexpected error in outbox dispatcher. Retrying in 1 second."
+            )
+            await asyncio.sleep(1)
+
+
+def create_app(
+    db_initializer=init_db,
+    enable_outbox_dispatcher=True,
+):
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db_initializer()
-        yield
+
+        dispatcher_task = None
+
+        if enable_outbox_dispatcher:
+            dispatcher_task = asyncio.create_task(
+                outbox_dispatch_loop(),
+                name="outbox-dispatcher",
+            )
+
+        try:
+            yield
+        finally:
+            if dispatcher_task is not None:
+                dispatcher_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await dispatcher_task
 
     app = FastAPI(
         title="Research Verifier API",
@@ -34,9 +75,9 @@ def create_app(db_initializer=init_db):
     app.include_router(submissions_router)
     app.include_router(claims_router)
     app.include_router(documents_router)
+
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
-
         path = request.url.path
 
         protected = (

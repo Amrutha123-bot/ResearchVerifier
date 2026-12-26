@@ -105,11 +105,17 @@ class Document(Base):
     mime_type = Column(String(100), nullable=False)
     pages = Column(Integer, nullable=True)
     status = Column(String(50), nullable=False, default="uploaded")
+
+    # Distributed worker ownership and lease tracking.
+    processing_owner = Column(String(36), nullable=True)
+    processing_started_at = Column(DateTime(timezone=True), nullable=True)
+    processing_lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    processing_attempts = Column(Integer, nullable=False, default=0, server_default="0")
+
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     chunks = relationship("Chunk", back_populates="document", cascade="all, delete-orphan")
     submissions = relationship("Submission", back_populates="document")
-
 
 class Chunk(Base):
     __tablename__ = "chunks"
@@ -151,6 +157,7 @@ class Verdict(Base):
     claim_id = Column(UUID(as_uuid=True), ForeignKey("claims.id"), nullable=False, index=True)
     label = Column(Enum(VerdictLabel), nullable=False)
     explanation = Column(Text, nullable=False)
+    confidence = Column(Float, nullable=True)
     contradiction_flag = Column(Boolean, nullable=False, default=False)
     contradiction_reason = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
@@ -217,3 +224,33 @@ class PendingAction(Base):
     decided_by = Column(String(100), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+class OutboxEvent(Base):
+    """Durable event waiting to be delivered to RabbitMQ."""
+
+    __tablename__ = "outbox_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    event_type = Column(String(100), nullable=False)
+    aggregate_type = Column(
+        String(20),
+        nullable=False,
+        default="document",
+        server_default="document",
+    )
+    aggregate_id = Column(
+        UUID(as_uuid=True),
+        nullable=False,
+        index=True,
+    )
+    payload = Column(JSONB, nullable=False)
+    status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    locked_by = Column(String(36), nullable=True)
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    __table_args__ = (
+        Index("ix_outbox_status_created", "status", "created_at"),
+    )

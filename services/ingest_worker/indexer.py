@@ -3,7 +3,8 @@
 import hashlib
 import uuid
 from pathlib import Path
-
+from common.document_leases import renew_document_lease
+from services.ingest_worker.errors import LeaseLostError
 from qdrant_client.http.models import Distance, PointStruct, VectorParams
 
 from common.embeddings import EMBEDDING_DIM, embed_texts
@@ -16,6 +17,17 @@ from common.chunking import chunk_pages
 COLLECTION_NAME = "documents"
 DOCUMENT_NAMESPACE = uuid.NAMESPACE_URL
 
+def _ensure_lease(
+    db,
+    document_id: uuid.UUID,
+    owner_token: str,
+) -> None:
+    """Renew the lease or stop processing if ownership was lost."""
+
+    if not renew_document_lease(db, document_id, owner_token):
+        raise LeaseLostError(
+            f"Lost processing lease for document {document_id}."
+        )
 
 def _document_id(pdf_path: Path) -> uuid.UUID:
     """Generate a stable document ID from the PDF contents."""
@@ -39,6 +51,8 @@ def index_pdf(
     pdf_path: str | Path,
     db,
     document_id: uuid.UUID | None = None,
+    *,
+    owner_token: str,
 ) -> dict:
     """Extract, embed and index a PDF in PostgreSQL and Qdrant."""
 
@@ -48,6 +62,7 @@ def index_pdf(
         raise FileNotFoundError(f"PDF not found: {path}")
 
     document_id = document_id or _document_id(path)
+    _ensure_lease(db, document_id, owner_token)
 
     pages = extract_pdf_pages(path)
     chunks = chunk_pages(pages)
@@ -60,22 +75,18 @@ def index_pdf(
     if len(vectors) != len(chunks):
         raise RuntimeError("Chunk and embedding counts do not match.")
 
+    _ensure_lease(db, document_id, owner_token)
+
     document = db.get(Document, document_id)
 
     if document is None:
-        document = Document(
-            id=document_id,
-            filename=path.name,
-            mime_type="application/pdf",
-            pages=len(pages),
-            status="indexing",
+        raise ValueError(
+            f"Document {document_id} disappeared during indexing."
         )
-        db.add(document)
-    else:
-        document.filename = path.name
-        document.mime_type = "application/pdf"
-        document.pages = len(pages)
-        document.status = "indexing"
+
+    document.filename = path.name
+    document.mime_type = "application/pdf"
+    document.pages = len(pages)
 
     # Stable chunk IDs make retries safe.
     db.query(Chunk).filter(
@@ -114,30 +125,25 @@ def index_pdf(
                 },
             )
         )
-
+    _ensure_lease(db, document_id, owner_token)
     db.add_all(chunk_rows)
     db.commit()
+    _ensure_lease(db, document_id, owner_token)
 
     client = get_qdrant()
 
     try:
         _ensure_collection(client)
-
         client.upsert(
             collection_name=COLLECTION_NAME,
             points=points,
             wait=True,
         )
 
-        document.status = "indexed"
-        db.commit()
+        _ensure_lease(db, document_id, owner_token)
 
     except Exception:
         db.rollback()
-        failed_document = db.get(Document, document_id)
-        if failed_document is not None:
-            failed_document.status = "failed"
-            db.commit()
         raise
 
     finally:
@@ -150,5 +156,4 @@ def index_pdf(
         "chunks": len(chunks),
         "vectors": len(points),
         "embedding_dimensions": EMBEDDING_DIM,
-        "status": "indexed",
     }

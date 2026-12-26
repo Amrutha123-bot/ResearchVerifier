@@ -8,6 +8,10 @@ import numpy as np
 from sentence_transformers import SentenceTransformer
 
 from common.chunking import MODEL_NAME, MAX_SEQUENCE_LENGTH
+from services.ingest_worker.errors import (
+    PermanentIngestionError,
+    RetryableIngestionError,
+)
 
 EMBEDDING_DIM = 384
 NORM_TOLERANCE = 1e-4
@@ -26,7 +30,7 @@ def get_embedding_model():
     )
 
     if configured_model != MODEL_NAME:
-        raise RuntimeError(
+        raise PermanentIngestionError(
             f"Unsupported embedding model: {configured_model}"
         )
 
@@ -41,7 +45,7 @@ def get_embedding_model():
             local_files_only=True,
         )
     except Exception as exc:
-        raise RuntimeError(
+        raise RetryableIngestionError(
             f"Failed to load embedding model: {exc}"
         ) from exc
 
@@ -141,7 +145,7 @@ def _encode(
             prompt="",
         )
     except Exception as exc:
-        raise RuntimeError(
+        raise RetryableIngestionError(
             f"Embedding generation failed: {exc}"
         ) from exc
 

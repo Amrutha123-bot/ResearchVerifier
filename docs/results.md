@@ -78,3 +78,62 @@ Date: 2026-12-22
 - Results measure local cache performance.
 - Real LLM latency and production performance require
   separate validation.
+## Day 9 - Worker Crash Recovery Validation
+
+Date: 2026-12-26
+
+### Configuration
+
+- RabbitMQ manual acknowledgement enabled.
+- Worker prefetch: 1.
+- Retry delays: 10, 30 and 60 seconds.
+- Document lease duration: 300 seconds.
+- Dedicated lease recovery queue delay: 310 seconds.
+- Isolated database: verifier_chaos.
+
+### Automated Tests
+
+- Ingestion worker tests: 10 passed.
+- Full regression suite: 355 passed.
+- Python compilation: PASS.
+
+### Crash Recovery Experiment
+
+- Worker process terminated after acquiring a document lease.
+- RabbitMQ successfully redelivered the message.
+- Active lease prevented duplicate processing.
+- Expired test lease was reclaimed.
+- Final document status: indexed.
+- Processing attempts: 2.
+- Result: PASS.
+
+### Limitations
+
+- Indexing was stubbed.
+- Lease expiry was simulated.
+- Real Qdrant indexing recovery remains unverified.
+- Full end-to-end retry queue recovery remains unverified.
+- Temporary RabbitMQ test queue was cleaned up; the isolated test document remains in verifier_chaos.
+- Crash harness requires test document recreation before reuse.
+
+
+
+### Crash Recovery Re-run
+
+Date: 2026-12-27
+
+- Application worker acquired the document lease.
+- Worker process was forcibly terminated.
+- RabbitMQ redelivered the unacknowledged message.
+- Active lease prevented duplicate processing.
+- Test lease expiry was simulated.
+- Recovery processing completed successfully.
+- Final document status: indexed.
+- Processing attempts: 2.
+- Result: PASS.
+
+Additional limitations:
+- PDF fixture was empty; indexing was stubbed by the chaos harness.
+- Lease expiry was simulated rather than waiting for the full lease duration.
+- This validates worker crash recovery and lease protection, not real Qdrant indexing recovery.
+- The isolated test document remains in verifier_chaos.

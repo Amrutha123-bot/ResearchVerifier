@@ -2,14 +2,11 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import update
 from sqlalchemy.orm import Session
-from starlette.concurrency import run_in_threadpool
 
 from common.config import ROOT_DIR
 from common.database import get_db
-from common.models import Document
-from common.mq import publish_ingestion_job
+from common.models import Document, OutboxEvent
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -69,38 +66,26 @@ async def upload_document(
             status="queued",
         )
         db.add(document)
+        db.flush()
+
+        event = OutboxEvent(
+            event_type="document.ingestion.requested",
+            aggregate_id=document_id,
+            payload={
+                "document_id": str(document_id),
+                "file_path": str(destination),
+            },
+        )
+        db.add(event)
         db.commit()
         document_saved = True
-
-        try:
-            await run_in_threadpool(
-                publish_ingestion_job,
-                str(document_id),
-                str(destination),
-            )
-        except Exception as exc:
-            # Do not overwrite a status already advanced by the worker.
-            db.execute(
-                update(Document)
-                .where(
-                    Document.id == document_id,
-                    Document.status == "queued",
-                )
-                .values(status="queue_failed")
-            )
-            db.commit()
-
-            raise HTTPException(
-                status_code=503,
-                detail="PDF saved, but ingestion could not be queued.",
-            ) from exc
 
         return {
             "document_id": str(document_id),
             "filename": filename,
             "size_bytes": size,
             "status": "queued",
-            "message": "PDF uploaded and ingestion job queued.",
+            "message": "PDF uploaded and ingestion event saved.",
         }
 
     except HTTPException:

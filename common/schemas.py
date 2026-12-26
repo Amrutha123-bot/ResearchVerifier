@@ -103,6 +103,7 @@ class VerdictRead(BaseModel):
     claim_id: UUID
     label: str
     explanation: str
+    confidence: Optional[float] = None
     contradiction_flag: bool
     contradiction_reason: Optional[str] = None
     created_at: datetime

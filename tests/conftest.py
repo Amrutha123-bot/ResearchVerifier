@@ -92,7 +92,8 @@ def client(db_session):
     from services.gateway.main import create_app
 
     test_app = create_app(
-        db_initializer=lambda: None
+        db_initializer=lambda: None,
+        enable_outbox_dispatcher=False,
     )
 
     def override_get_db():

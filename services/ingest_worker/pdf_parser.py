@@ -1,4 +1,4 @@
-
+from services.ingest_worker.errors import PermanentIngestionError
 """Page-level PDF text extraction for Research Verifier."""
 
 from pathlib import Path
@@ -8,8 +8,8 @@ from pdfminer.pdfdocument import PDFEncryptionError
 from pdfplumber.pdf import PdfminerException
 
 
-class PDFExtractionError(Exception):
-    """Raised when PDF extraction fails."""
+class PDFExtractionError(PermanentIngestionError):
+    """Raised when PDF extraction fails permanently."""
 
 
 class MissingPDFError(PDFExtractionError):

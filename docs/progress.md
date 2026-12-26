@@ -1247,3 +1247,446 @@ The full automated regression suite passed with 328 tests. Docker Compose config
 - [ ] Review the complete Git diff.
 - [ ] Verify that `.env` and local model weights are excluded.
 - [ ] Commit the reviewed Day 8 implementation and documentation.
+
+## Day 9 — Reliability Engineering
+
+Date: 2026-12-26
+
+### Implemented
+
+- Bounded retries with delayed retry queues.
+- Dead-letter queue handling.
+- Database-backed document leases.
+- Duplicate-processing protection.
+- Lease recovery after worker termination.
+- Dedicated delayed lease recovery queue.
+
+### Validation
+
+- Ingestion worker tests: 10 passed.
+- Full regression suite: 355 passed.
+- Python compilation: PASS.
+- Controlled worker crash recovery: PASS.
+- RabbitMQ message redelivery: PASS.
+- Active lease duplicate protection: PASS.
+- Expired lease reclamation: PASS.
+
+### Pending Work
+
+- Real Qdrant indexing crash recovery.
+- End-to-end retry queue validation.
+- Transactional outbox implementation.
+- Provider failure and rate-limit recovery.
+- Production monitoring and failure testing.
+- Production deployment and real-user validation.
+
+### Learning
+
+- RabbitMQ redelivery and acknowledgement.
+- Database isolation for failure testing.
+- Lease ownership and recovery.
+- Idempotent processing.
+
+### Checkpoint
+
+Day 9 core worker reliability implementation is complete.
+Advanced failure scenarios remain pending.
+
+Next milestone: Day 10 — Kafka integration.
+
+
+## Day 9 — Detailed Reliability Engineering Record
+
+Date: 2026-12-26
+
+### Implementation
+
+#### RabbitMQ Retry Mechanism
+
+- Implemented bounded retry handling for failed ingestion jobs.
+- Configured delayed retry queues.
+- Configured retry delays of 10, 30 and 60 seconds.
+- Preserved dead-letter routing for exhausted retries.
+- Reduced the risk of immediate repeated processing failures.
+
+#### Database-Backed Document Leases
+
+- Implemented document lease acquisition before processing.
+- Configured a 300-second lease duration.
+- Added lease ownership protection.
+- Prevented concurrent workers from claiming an actively leased document.
+- Implemented expired lease reclamation.
+- Added ownership checks when updating document processing status.
+
+#### Worker Crash Recovery
+
+- Implemented a dedicated delayed lease recovery queue.
+- Configured the recovery delay to 310 seconds.
+- Prevented active lease conflicts from unnecessarily exhausting retries.
+- Implemented acknowledgement after confirmed recovery publishing.
+- Implemented negative acknowledgement and requeue when recovery publishing fails.
+
+#### Controlled Chaos Testing
+
+- Created an isolated PostgreSQL database named verifier_chaos.
+- Created a separate worker crash-testing harness.
+- Terminated the worker after document lease acquisition.
+- Verified RabbitMQ message redelivery.
+- Verified active lease protection.
+- Simulated lease expiration.
+- Verified successful lease reclamation using stubbed indexing.
+- Cleaned up temporary test documents and test files.
+
+### Reliability Workflow
+
+1. Receive an ingestion message from RabbitMQ.
+2. Validate the message and document reference.
+3. Attempt to acquire the document lease.
+4. Prevent duplicate processing when an active lease exists.
+5. Process the document after acquiring the lease.
+6. Update the document status using lease ownership protection.
+7. Acknowledge successfully processed messages.
+8. Route retryable failures through delayed retry queues.
+9. Route exhausted failures to the dead-letter queue.
+10. Recover abandoned processing jobs after lease expiration.
+
+### Automated Test Results
+
+| Test category | Result |
+|---|---:|
+| Ingestion worker tests | 10 passed |
+| Full regression suite | 355 passed |
+| Python compilation | Passed |
+| Controlled crash recovery | Passed |
+| RabbitMQ redelivery | Passed |
+| Active lease protection | Passed |
+| Expired lease reclamation | Passed |
+
+### Crash Recovery Experiment
+
+| Validation | Observed result |
+|---|---|
+| Worker termination | Successful |
+| RabbitMQ redelivery | Successful |
+| Duplicate processing protection | Successful |
+| Simulated lease expiration | Successful |
+| Lease reclamation | Successful |
+| Final document status | indexed |
+| Processing attempts | 2 |
+| Indexing implementation | Stubbed |
+| Temporary data cleanup | Temporary RabbitMQ queue removed; isolated verifier_chaos document and empty PDF fixture remain |
+
+### Problems Encountered and Resolved
+
+- Addressed duplicate message delivery using database-backed leases.
+- Protected document status updates through lease ownership checks.
+- Addressed abandoned processing jobs through lease reclamation.
+- Introduced delayed recovery for documents with active leases.
+- Isolated chaos testing from the normal application database.
+- Preserved existing dead-letter queue messages during testing.
+
+### Main Files
+
+- common/mq.py
+- common/document_leases.py
+- services/ingest_worker/worker.py
+- tests/test_ingest_worker.py
+- chaos_worker_process.py
+- docs/results.md
+- docs/progress.md
+
+### Learning Backlog
+
+- [ ] At-least-once delivery guarantees.
+- [ ] Idempotent message processing.
+- [ ] Distributed worker coordination.
+- [ ] Database lease ownership and fencing.
+- [ ] Retry queues and delayed processing.
+- [ ] Dead-letter queue recovery.
+- [ ] Transactional outbox pattern.
+- [ ] Distributed failure testing.
+- [ ] Worker crash recovery strategies.
+- [ ] Monitoring and alerting for failed jobs.
+
+### Limitations and Pending Work
+
+- Real Qdrant indexing crash recovery remains unverified.
+- Lease expiration was simulated during the experiment.
+- Full end-to-end retry queue recovery remains unverified.
+- Transactional outbox implementation is present; further operational and failure-path validation remains pending.
+- Provider failure and rate-limit recovery remain pending.
+- Production monitoring remains pending.
+- Production deployment and real-user validation remain pending.
+- The crash harness requires test document recreation before reuse.
+
+### Checkpoint Status
+
+Core worker reliability mechanisms have been implemented and
+validated locally through automated tests and a controlled
+crash recovery experiment.
+
+The full regression suite passed with 355 tests.
+
+The crash recovery experiment used stubbed indexing and
+simulated lease expiration. Therefore, complete production
+reliability has not yet been established.
+
+### Next Milestone
+
+Day 10 - Kafka Integration.
+
+
+
+---
+
+## Day 9 ? Complete Engineering Record
+Date: 2026-12-27
+
+This record supplements the earlier Day 9 entry and documents the implementation, reasoning, project benefits and validation evidence.
+
+### 1. Objective
+
+Make PDF ingestion more reliable when messages are duplicated, temporary failures occur, or a worker crashes.
+
+The reliability work focuses on:
+- Durable recording of pending ingestion events.
+- Safe coordination between multiple workers.
+- Controlled retries and dead-letter routing.
+- Recovery of documents abandoned by crashed workers.
+- Isolated failure testing.
+
+### 2. Implementation changes
+
+#### A. Transactional outbox ? common/outbox.py
+
+Implemented `dispatch_one`.
+
+How it works:
+1. Generates a unique dispatcher owner token.
+2. Selects the oldest eligible pending event.
+3. Uses `FOR UPDATE SKIP LOCKED` to coordinate concurrent dispatchers.
+4. Places a 60-second lock on the event.
+5. Publishes supported `document.ingestion.requested` events to RabbitMQ.
+6. Marks successfully published events as published.
+7. Records publishing errors and schedules another attempt after 10 seconds.
+
+Why it was added:
+A database transaction and a RabbitMQ publish are separate operations. If the application fails between them, a document could be recorded without its ingestion message being published. The outbox stores the pending event durably so it can be dispatched later.
+
+Important limitation:
+Publishing can succeed while the subsequent database update fails. The event may then be published again. This is at-least-once delivery, not exactly-once delivery. Consumers must tolerate duplicates.
+
+#### B. Database-backed document leases ? common/document_leases.py
+
+Implemented:
+- `claim_document`
+- `renew_document_lease`
+- `finish_document`
+
+How it works:
+- A worker atomically claims a document and receives a unique owner token.
+- The default lease lasts 300 seconds.
+- Another worker cannot claim a document with an active lease.
+- An expired lease can be reclaimed.
+- Only the current owner with an active lease can renew or finish processing.
+- Successful finalization clears the lease fields.
+
+Why it was added:
+If a worker crashes, a document must not remain permanently stuck in `indexing`. Leases allow another worker to recover abandoned work while protecting against concurrent processing.
+
+#### C. RabbitMQ topology and publishing ? common/mq.py
+
+Added or extended ingestion, delayed retry and lease-recovery queue handling.
+
+Configuration:
+- Retry delays: 10, 30 and 60 seconds.
+- Document lease duration: 300 seconds.
+- Delayed lease recovery: 310 seconds.
+- Worker prefetch: 1.
+- Manual message acknowledgement.
+
+Why it was added:
+Temporary errors should not cause immediate repeated processing. Delayed queues give the system time before another attempt. The separate lease-recovery path avoids consuming the normal retry budget just because another worker currently owns the document.
+
+#### D. Worker reliability ? services/ingest_worker/worker.py
+
+The worker now:
+- Validates message payloads and retry metadata.
+- Validates document IDs and PDF paths.
+- Rejects paths outside the shared uploads directory.
+- Checks whether a document is already indexed.
+- Acquires a document lease before indexing.
+- Finalizes a document only while it owns an active lease.
+- Schedules delayed recovery for active-lease conflicts.
+- Publishes retry messages before acknowledging originals.
+- Routes permanent failures and exhausted retries to the dead-letter route.
+- Requeues the original message if retry or recovery publishing fails.
+
+Why it was added:
+These controls protect the ingestion pipeline from duplicate delivery, unsafe file references, concurrent processing and worker failure.
+
+Important limitation:
+A retry publish can succeed while a later database update fails. This can result in duplicate retry messages. Lease protection and idempotent processing remain important.
+
+#### E. Error classification ? services/ingest_worker/errors.py
+
+Introduced explicit lease-related errors and retryability classification.
+
+Why it was added:
+An active lease conflict is different from a temporary indexing failure or a permanent invalid-input failure. Classifying errors allows the worker to choose an appropriate recovery action.
+
+#### F. Database and migration support
+
+Related changes include:
+- `common/models.py`
+- `common/schemas.py`
+- `alembic.ini`
+- `migrations/`
+
+These support the document-processing and outbox state used by the reliability workflow.
+
+A migration file was created. Applying database migrations is a separate operation and was not part of this validation.
+
+#### G. Gateway, parsing and indexing integration
+
+The current working-tree changes also include:
+- `services/gateway/main.py`
+- `services/gateway/routers/documents.py`
+- `services/ingest_worker/indexer.py`
+- `services/ingest_worker/pdf_parser.py`
+- `common/embeddings.py`
+- `requirements.txt`
+
+These files contain related API, ingestion, parsing, indexing, embedding, schema or dependency changes. Their detailed line-level behavior has not been separately documented in this reliability record.
+
+### 3. End-to-end workflow
+
+1. The gateway accepts a PDF upload and records the document and ingestion event.
+2. The outbox dispatcher claims a pending event.
+3. The dispatcher publishes the ingestion job to RabbitMQ.
+4. The worker receives the message without automatic acknowledgement.
+5. The worker validates the payload and file path.
+6. The worker attempts to acquire a document lease.
+7. If another worker owns an active lease, delayed recovery is scheduled.
+8. If the claim succeeds, PDF indexing begins.
+9. The worker finalizes the document only if it still owns the lease.
+10. Retryable failures are published to delayed retry queues.
+11. Permanent failures or exhausted retries are routed to the dead-letter queue.
+12. If a worker crashes before acknowledging a message, RabbitMQ can redeliver it. The lease protects against immediate duplicate processing; recovery can reclaim the document after expiry.
+
+### 4. Tests and validation
+
+| Test or validation | Why it was performed | Result |
+|---|---|---|
+| Ingestion worker automated tests | Exercise worker processing and failure paths | 10 passed; previously recorded, not rerun in this session |
+| Full regression suite | Check broader application compatibility | 355 passed; previously recorded, not rerun in this session |
+| Python compilation | Detect syntax and compilation errors | Previously recorded PASS |
+| RabbitMQ redelivery chaos test | Verify unacknowledged message redelivery after consumer disconnect | PASS |
+| Controlled worker crash experiment | Verify worker termination, redelivery, lease protection and recovery | PASS on 2026-12-27 |
+| Git status and diff inspection | Identify current modified and new files | 15 tracked files modified; 11 untracked entries |
+
+#### RabbitMQ redelivery experiment
+
+Purpose:
+Verify that a message is not lost when a consumer disconnects before acknowledging it.
+
+Observed:
+1. Worker received a message.
+2. Worker disconnected without acknowledging it.
+3. RabbitMQ redelivered the message.
+4. The redelivered message was acknowledged.
+
+Result: PASS.
+
+The test used a unique temporary queue. Existing dead-letter messages were not touched.
+
+#### Controlled worker crash experiment
+
+Purpose:
+Test whether the application can recover a document after its worker process terminates.
+
+Observed:
+1. Application worker acquired the document lease.
+2. Worker process was forcibly terminated.
+3. RabbitMQ redelivered the unacknowledged message.
+4. Active lease prevented immediate duplicate processing.
+5. Test lease expiry was simulated.
+6. Recovery processing completed.
+7. Final document status: `indexed`.
+8. Processing attempts: 2.
+
+Result: PASS for the tested crash recovery and lease-protection flow.
+
+#### Test isolation
+
+- The experiment used the dedicated `verifier_chaos` database.
+- It did not use or alter `verifier_test`.
+- The temporary RabbitMQ queue was cleaned up.
+- The isolated test document remains in `verifier_chaos`.
+- The empty PDF fixture remains on disk.
+- Existing RabbitMQ dead-letter messages were not consumed, purged or modified.
+- The crash harness stubs `index_pdf`; real PDF indexing was not performed.
+
+Database-backed pytest tests were not rerun during this session because the existing test setup can create and drop schema in `verifier_test`.
+
+### 5. Project benefits
+
+| Improvement | Benefit to Research Verifier |
+|---|---|
+| Transactional outbox | Preserves pending ingestion events for later publishing |
+| Database leases | Coordinates workers and protects documents from concurrent processing |
+| Lease expiry and recovery | Provides a recovery path for abandoned jobs |
+| Delayed retry queues | Avoids immediate repeated failures |
+| Dead-letter routing | Separates permanent and exhausted failures |
+| Error classification | Applies different recovery strategies to different failures |
+| Manual acknowledgements | Allows acknowledgement after successful processing or safe scheduling |
+| Processing-attempt tracking | Makes processing history easier to inspect |
+
+These changes strengthen the ingestion pipeline. They do not establish production-grade exactly-once processing.
+
+### 6. Remaining limitations
+
+- Real Qdrant indexing recovery after worker termination is unverified.
+- The crash experiment used an empty PDF fixture and stubbed indexing.
+- Lease expiry was simulated instead of waiting 300 seconds.
+- Full end-to-end delayed retry queue recovery remains unverified.
+- Outbox failure and concurrent-dispatcher runtime tests remain pending.
+- Duplicate delivery remains possible by design.
+- Provider failure and rate-limit recovery remain pending.
+- Production monitoring, deployment and real-user validation remain pending.
+- The crash harness requires test document recreation before reuse.
+
+### 7. Day 9 status
+
+#### Implementation
+- [x] RabbitMQ ingestion and retry topology.
+- [x] Delayed retry handling.
+- [x] Dead-letter routing.
+- [x] Database-backed document leases.
+- [x] Lease ownership protection.
+- [x] Expired lease reclamation.
+- [x] Delayed lease recovery.
+- [x] Transactional outbox implementation.
+- [x] Worker crash-recovery safeguards.
+- [x] Isolated chaos-test harnesses.
+
+#### Learning
+- [x] Retry, acknowledgement and redelivery concepts introduced.
+- [x] Lease ownership and recovery concepts introduced.
+- [ ] Independently explain at-least-once delivery and duplicate handling.
+- [ ] Explain the outbox publishing/database failure window.
+- [ ] Explain lease expiry and stale-worker protection independently.
+
+#### Validation
+- [x] Previously recorded automated test evidence reviewed.
+- [x] RabbitMQ redelivery chaos test passed.
+- [x] 27 December controlled worker crash-recovery experiment passed.
+- [x] Results record updated.
+- [ ] Real Qdrant crash-recovery validation.
+- [ ] Full retry and outbox failure-path runtime validation.
+
+### 8. Next milestone
+
+Day 10 ? Kafka integration.
+
+Kafka will carry replayable domain events such as `claim.submitted`, `verdict.issued` and `feedback.given`. RabbitMQ remains responsible for background jobs such as ingestion and evaluation. The distinction between event streams and work queues is part of the project architecture.
