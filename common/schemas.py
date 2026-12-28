@@ -128,6 +128,28 @@ class EvidenceRead(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+class FeedbackCreate(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: Optional[str] = None
+
+    @field_validator("comment", mode="after")
+    @classmethod
+    def strip_comment(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            v = v.strip()
+            return v or None
+        return v
+
+
+class FeedbackRead(BaseModel):
+    id: UUID
+    verdict_id: UUID
+    rating: int
+    comment: Optional[str] = None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
 
 class ClaimDetailRead(ClaimRead):
     verdict: Optional[VerdictRead] = None

@@ -120,3 +120,124 @@ If behind, cut in this order: Kafka, then vision input, then deployment. Never c
 3. Which hosted free LLM to use as a fallback (Groq, Gemini or OpenRouter).
 4. Document domain for the demo (SRM AP handbook was the default).
 5. Where to host the public demo within free limits.
+
+---
+
+## Session Handoff - 2026-12-28
+
+### Current milestone
+
+Day 10 - Kafka integration
+
+Implementation and focused validation completed.
+Next milestone: Day 11 - RAGAS evaluation and metrics.
+
+### 1. Current environment
+
+- Windows 11, PowerShell, WSL2 and Docker Desktop.
+- Python 3.11 virtual environment: .venv.
+- PostgreSQL, Redis, RabbitMQ, Qdrant and Kafka integrated.
+- Groq model: openai/gpt-oss-20b.
+- Embedding model: BGE-small-en-v1.5, 384 dimensions.
+- Use python -m pytest rather than pytest directly.
+- Host-side test database must use 127.0.0.1.
+
+### 2. Completed Day 10 implementation
+
+- Kafka domain event publishing.
+- PostgreSQL transactional Kafka outbox.
+- Outbox publication retries and lease recovery.
+- Claim submission consumer.
+- Inbox-based duplicate protection.
+- Manual Kafka offset commits.
+- Processing retries and dead-letter routing.
+- Graceful shutdown with in-flight dispatch protection.
+
+### 3. Architecture decisions
+
+RabbitMQ handles background commands such as document
+ingestion and evaluation jobs.
+
+Kafka carries replayable domain events:
+
+- claim.submitted
+- verdict.issued
+- feedback.given
+
+Only claim.submitted currently has a dedicated consumer.
+
+The system uses at-least-once delivery with idempotent
+persistence. It does not guarantee exactly-once processing.
+
+### 4. Validation evidence
+
+- Kafka outbox tests: 3 passed.
+- Kafka processor tests: 4 passed.
+- Kafka worker tests: 3 passed.
+- Gateway lifecycle tests: 2 passed.
+- Total focused tests: 12 passed.
+- Execution time: 28.33 seconds.
+- Dependency deprecation warnings: 218.
+- Python compilation: PASS.
+
+Previously validated live workflow:
+
+1. Submit a claim through the gateway.
+2. Consume the Kafka event.
+3. Execute LangGraph verification.
+4. Generate a supported verdict.
+5. Persist 10 evidence items.
+6. Commit the Kafka offset.
+
+### 5. Known limitations
+
+- Duplicate event delivery remains possible.
+- Concurrent duplicates may execute the graph more than once.
+- Dedicated consumers for verdict.issued and feedback.given
+  remain unimplemented.
+- Kafka dependency deprecation warnings remain.
+- Production monitoring and deployment audit are pending.
+
+### 6. Learning status
+
+Detailed Kafka notes are recorded in LEARNINGS.md.
+
+Independent understanding still needs validation:
+
+- Kafka partitions and offsets.
+- Consumer groups and replay.
+- Transactional outbox failure window.
+- At-least-once delivery and idempotency.
+
+### 7. Documentation status
+
+- LEARNINGS.md: detailed Day 10 notes added.
+- docs/progress.md: detailed Day 10 progress added.
+- docs/results.md: Day 10 validation results added.
+- docs/handoff.md: current session handoff.
+
+### 8. Remaining project work
+
+Day 11:
+- Inspect existing RAGAS evaluation implementation.
+- Reuse completed evaluation functionality.
+- Validate evaluation metrics and failure handling.
+- Record measured results.
+
+Later milestones:
+- MCP approval workflow validation.
+- Retrieval ablation and optimization.
+- Screenshot and n8n workflow validation.
+- Load testing and CI/CD.
+- Deployment, monitoring and security audit.
+- Final demo, README and portfolio evidence.
+
+### 9. Next exact action
+
+Review Git status and current changes before creating
+the Day 10 checkpoint.
+
+Do not repeat completed Kafka tests unnecessarily.
+
+Continue one task at a time, separating implementation,
+learning and validation.

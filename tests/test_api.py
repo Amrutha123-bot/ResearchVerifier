@@ -12,6 +12,7 @@ from common.models import (
     Document,
     Claim,
     ClaimStatus,
+    SubmissionStatus,
     Verdict,
     VerdictLabel,
     Evidence,
@@ -19,6 +20,8 @@ from common.models import (
     SourceType,
     ContentType,
     OutboxEvent,
+    KafkaOutboxEvent,
+    Feedback,
 )
 
 
@@ -544,6 +547,11 @@ def test_atomic_approval(client, db_session):
     assert response.status_code == 200
     assert set(response.json()["approved_claims"]) == set(ids)
 
+    saved_submission = db_session.query(Submission).filter(
+        Submission.id == sid
+    ).one()
+    assert saved_submission.status == SubmissionStatus.verifying
+
     for cid in ids:
         saved = get_claim_from_db(db_session, cid)
         assert saved.status == ClaimStatus.approved
@@ -566,6 +574,14 @@ def test_mixed_valid_invalid_approval(
     assert get_claim_from_db(
         db_session, cid
     ).status == ClaimStatus.draft
+
+    event_count = db_session.query(
+        func.count(KafkaOutboxEvent.id)
+    ).filter(
+        KafkaOutboxEvent.aggregate_id == UUID(cid)
+    ).scalar()
+
+    assert event_count == 0
 
 
 def test_cross_submission_rejection(
@@ -648,6 +664,18 @@ def test_repeated_approval_idempotency(
     assert saved.status == ClaimStatus.approved
     first_updated_at = saved.updated_at
 
+    events = db_session.query(KafkaOutboxEvent).filter(
+        KafkaOutboxEvent.aggregate_id == UUID(cid)
+    ).all()
+
+    assert len(events) == 1
+    assert events[0].topic == "claim.submitted"
+    assert events[0].event_type == "claim.submitted"
+    assert events[0].event_key == cid
+    assert events[0].payload["claim_id"] == cid
+    assert events[0].payload["submission_id"] == sid
+    assert events[0].payload["claim_text"] == saved.text
+
     second = client.post(endpoint, json=payload)
     assert second.status_code == 200
     assert second.json() == first.json()
@@ -655,6 +683,14 @@ def test_repeated_approval_idempotency(
     saved = get_claim_from_db(db_session, cid)
     assert saved.status == ClaimStatus.approved
     assert saved.updated_at == first_updated_at
+
+    event_count = db_session.query(
+        func.count(KafkaOutboxEvent.id)
+    ).filter(
+        KafkaOutboxEvent.aggregate_id == UUID(cid)
+    ).scalar()
+
+    assert event_count == 1
 
     count = db_session.query(
         func.count(Claim.id)
@@ -813,3 +849,157 @@ def test_multiple_uploads_create_separate_outbox_events(
         assert event.payload["file_path"] == str(
             tmp_path / f"{document_id}.pdf"
         )
+
+
+def test_kafka_dispatcher_lifecycle(monkeypatch):
+    import asyncio
+    import threading
+
+    from fastapi.testclient import TestClient
+    import services.gateway.main as gateway_main
+
+    started = threading.Event()
+    stopped = threading.Event()
+    producer_closed = []
+
+    async def fake_kafka_loop():
+        started.set()
+        try:
+            await asyncio.sleep(3600)
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(
+        gateway_main,
+        "kafka_outbox_dispatch_loop",
+        fake_kafka_loop,
+    )
+    monkeypatch.setattr(
+        gateway_main,
+        "close_kafka_producer",
+        lambda: producer_closed.append(True),
+    )
+
+    app = gateway_main.create_app(
+        db_initializer=lambda: None,
+        enable_outbox_dispatcher=False,
+        enable_kafka_dispatcher=True,
+    )
+
+    with TestClient(app):
+        assert started.wait(timeout=3)
+
+    assert stopped.wait(timeout=3)
+    assert producer_closed == [True]
+
+def test_kafka_dispatcher_waits_for_inflight_dispatch_on_cancel(monkeypatch):
+    import asyncio
+    import pytest
+    import services.gateway.main as gateway_main
+
+    async def scenario():
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def fake_run_in_threadpool(func):
+            started.set()
+            await release.wait()
+            return True
+
+        monkeypatch.setattr(
+            gateway_main,
+            "run_in_threadpool",
+            fake_run_in_threadpool,
+        )
+
+        dispatcher = asyncio.create_task(
+            gateway_main.kafka_outbox_dispatch_loop()
+        )
+
+        await started.wait()
+
+        dispatcher.cancel()
+        await asyncio.sleep(0)
+
+        # Dispatcher must wait for the in-flight operation.
+        assert not dispatcher.done()
+
+        release.set()
+
+        with pytest.raises(asyncio.CancelledError):
+            await dispatcher
+
+    asyncio.run(scenario())
+
+
+# --------------------------------------------------
+# Feedback API
+# --------------------------------------------------
+
+def test_create_feedback_and_kafka_outbox(client, db_session):
+    sid = create_submission(client)["id"]
+    cid = create_claims(
+        client, sid, ["Feedback test claim"]
+    )["claims"][0]["id"]
+
+    verdict = Verdict(
+        claim_id=UUID(cid),
+        label=VerdictLabel.supported,
+        explanation="Test verdict",
+    )
+    db_session.add(verdict)
+    db_session.flush()
+
+    response = client.post(
+        f"/verdicts/{verdict.id}/feedback",
+        json={"rating": 5, "comment": "Very helpful"},
+    )
+
+    assert response.status_code == 201, response.text
+    data = response.json()
+
+    saved = db_session.get(Feedback, UUID(data["id"]))
+    assert saved is not None
+    assert saved.verdict_id == verdict.id
+    assert saved.rating == 5
+    assert saved.comment == "Very helpful"
+
+    event = db_session.query(KafkaOutboxEvent).filter_by(
+        aggregate_id=saved.id,
+        topic="feedback.given",
+    ).one()
+
+    assert event.payload["feedback_id"] == str(saved.id)
+    assert event.payload["verdict_id"] == str(verdict.id)
+    assert event.payload["rating"] == 5
+
+
+def test_feedback_missing_verdict_returns_404(client):
+    response = client.post(
+        f"/verdicts/{uuid4()}/feedback",
+        json={"rating": 5, "comment": "Test"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_feedback_invalid_rating_returns_422(client, db_session):
+    sid = create_submission(client)["id"]
+    cid = create_claims(
+        client, sid, ["Invalid rating test"]
+    )["claims"][0]["id"]
+
+    verdict = Verdict(
+        claim_id=UUID(cid),
+        label=VerdictLabel.supported,
+        explanation="Test verdict",
+    )
+    db_session.add(verdict)
+    db_session.flush()
+
+    response = client.post(
+        f"/verdicts/{verdict.id}/feedback",
+        json={"rating": 6},
+    )
+
+    assert response.status_code == 422

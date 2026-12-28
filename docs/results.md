@@ -137,3 +137,85 @@ Additional limitations:
 - Lease expiry was simulated rather than waiting for the full lease duration.
 - This validates worker crash recovery and lease protection, not real Qdrant indexing recovery.
 - The isolated test document remains in verifier_chaos.
+
+## Day 10 - Kafka Integration Validation
+
+Date: 2026-12-28
+
+### 1. Configuration
+
+- Kafka integrated with the FastAPI gateway.
+- PostgreSQL transactional outbox enabled.
+- Producer acknowledgements: acks=all.
+- Producer retries: 5.
+- Outbox dispatch lease: 60 seconds.
+- Consumer manual offset commits enabled.
+- Consumer processing attempts: 3.
+- Dead-letter topic: claim.submitted.dlq.
+
+### 2. Automated Test Results
+
+| Test category | Passed |
+|---|---:|
+| Kafka outbox | 3 |
+| Kafka processor | 4 |
+| Kafka worker | 3 |
+| Gateway lifecycle | 2 |
+| Total | 12 |
+
+- Execution time: 28.33 seconds.
+- Failed tests: 0.
+- Dependency deprecation warnings: 218.
+- Python compilation: PASS.
+
+### 3. Validated Failure Scenarios
+
+- Pending event publication: PASS.
+- Publication failure and retry scheduling: PASS.
+- Expired outbox lease recovery: PASS.
+- Successful claim processing: PASS.
+- Partial claim failure handling: PASS.
+- Complete claim failure handling: PASS.
+- Duplicate verdict prevention: PASS.
+- Offset commit after successful processing: PASS.
+- Processing retries and dead-letter routing: PASS.
+- No offset commit when DLQ publication fails: PASS.
+- Gateway dispatcher lifecycle: PASS.
+- In-flight dispatch protection during shutdown: PASS.
+
+### 4. Live End-to-End Validation
+
+Previously validated workflow:
+
+1. Claim submitted through the gateway.
+2. Kafka worker consumed the claim event.
+3. LangGraph verification workflow executed.
+4. Groq returned a supported verdict.
+5. Ten evidence items were persisted.
+6. Kafka offset was committed.
+
+Result: PASS.
+
+### 5. Reliability Guarantees
+
+- Transactional outbox reduces lost-event risk.
+- Inbox-based idempotency protects persisted results.
+- Manual offset commits prevent premature acknowledgement.
+- Retry and dead-letter handling isolate processing failures.
+- Graceful shutdown protects in-flight dispatch operations.
+
+### 6. Limitations
+
+- Delivery is at-least-once, not exactly-once.
+- Duplicate events may still be delivered.
+- Concurrent duplicates may execute the graph more than once.
+- Dedicated consumers for verdict.issued and feedback.given
+  are not implemented.
+- Kafka dependency deprecation warnings remain.
+- Production monitoring and deployment validation remain pending.
+
+### 7. Overall Result
+
+- Focused automated validation: PASS.
+- Previously demonstrated live workflow: PASS.
+- Production readiness: Not yet validated.

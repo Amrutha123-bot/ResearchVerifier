@@ -1,4 +1,4 @@
-﻿# Research Verifier â€” Progress Tracking
+# Research Verifier â€” Progress Tracking
 
 **Updated**: 2026-12-14
 **Active Plan**: Master Playbook v3.0 (docs/playbook.md)
@@ -1690,3 +1690,179 @@ These changes strengthen the ingestion pipeline. They do not establish productio
 Day 10 ? Kafka integration.
 
 Kafka will carry replayable domain events such as `claim.submitted`, `verdict.issued` and `feedback.given`. RabbitMQ remains responsible for background jobs such as ingestion and evaluation. The distinction between event streams and work queues is part of the project architecture.
+
+## 9. Day 10 - Kafka Integration
+
+### 1. Objective
+
+Introduce event-driven communication using Kafka while retaining
+RabbitMQ for background job processing.
+
+The objective is to improve service decoupling, event reliability,
+replayability and failure recovery.
+
+### 2. Architecture implemented
+
+Kafka domain events:
+
+- claim.submitted: emitted when a claim is submitted.
+- verdict.issued: emitted when a verdict is persisted.
+- feedback.given: emitted when user feedback is recorded.
+
+RabbitMQ continues to handle document ingestion and evaluation jobs.
+
+Kafka currently has a dedicated consumer for claim.submitted.
+The other two events are published for future subscribers.
+
+### 3. Implementation details
+
+#### Transactional Kafka outbox
+
+- Persist business records and corresponding events in one database transaction.
+- Store pending events in PostgreSQL.
+- Dispatch events using a background publisher.
+- Use database row locking with SKIP LOCKED.
+- Track publication attempts and lease expiration.
+- Retry failed publications.
+
+#### Kafka producer
+
+- Require broker acknowledgements using acks=all.
+- Configure publication retries and timeouts.
+- Wait for publication confirmation before marking events published.
+- Close producer resources during graceful shutdown.
+
+#### Kafka consumer
+
+- Consume claim.submitted events.
+- Execute the claim verification workflow.
+- Persist verdicts and supporting evidence.
+- Commit offsets after successful processing.
+- Retry failed processing.
+- Route exhausted failures to a dead-letter topic.
+
+#### Idempotency
+
+- Maintain a processed-event inbox in PostgreSQL.
+- Check event IDs before processing.
+- Protect persisted results against duplicate event delivery.
+- Record processed events alongside business changes.
+
+### 4. Problems encountered and fixes
+
+#### Problem 1: Database and Kafka dual-write failure
+
+A database transaction and Kafka publication cannot be committed
+atomically through the existing application workflow.
+
+A failure between these operations could leave a saved claim
+without its corresponding published event.
+
+Fix:
+Implemented the transactional outbox pattern with persistent
+pending events and retry handling.
+
+#### Problem 2: Duplicate event delivery
+
+A publisher may receive broker acknowledgement and crash before
+marking the outbox event as published.
+
+This can cause the event to be published again.
+
+Fix:
+Implemented inbox-based idempotency and database protections
+against duplicate persisted verdicts.
+
+#### Problem 3: Gateway shutdown race
+
+Cancelling the asynchronous dispatcher does not automatically
+stop an operation running in a worker thread.
+
+Closing the Kafka producer too early could interrupt publication.
+
+Fix:
+Used asyncio.shield() and waited for in-flight dispatch operations
+to complete before closing the producer.
+
+Added a regression test for this shutdown behavior.
+
+### 5. Validation and measured results
+
+Focused Kafka test suite:
+
+- Kafka outbox tests: 3 passed.
+- Kafka processor tests: 4 passed.
+- Kafka worker tests: 3 passed.
+- Gateway lifecycle tests: 2 passed.
+- Total: 12 passed.
+- Execution time: 28.33 seconds.
+- Dependency deprecation warnings: 218.
+- Python compilation: PASS.
+
+Live end-to-end validation previously confirmed:
+
+1. Claim submitted through the gateway.
+2. Kafka event consumed by the worker.
+3. LangGraph verification workflow executed.
+4. Supported verdict generated.
+5. Ten evidence items persisted.
+6. Kafka offset committed.
+
+### 6. Project benefits
+
+| Improvement | Benefit |
+|---|---|
+| Kafka event streaming | Replayable domain events |
+| Transactional outbox | Reduces lost-event risk |
+| Inbox idempotency | Protects against duplicate persisted results |
+| Manual offset commits | Prevents premature acknowledgement |
+| Retry handling | Recovers from temporary failures |
+| Dead-letter topic | Isolates exhausted processing failures |
+| Graceful shutdown | Protects in-flight publication |
+
+### 7. Remaining limitations
+
+- Exactly-once processing is not guaranteed.
+- Duplicate event delivery remains possible.
+- Concurrent duplicate events may execute the graph more than once.
+- Dedicated consumers for verdict.issued and feedback.given remain pending.
+- Kafka dependency deprecation warnings remain.
+- Production monitoring and deployment validation remain pending.
+
+### 8. Day 10 status
+
+#### Implementation
+
+- [x] Kafka producer integration.
+- [x] Transactional Kafka outbox.
+- [x] Outbox retry and lease recovery.
+- [x] Claim submission consumer.
+- [x] Inbox-based idempotency.
+- [x] Manual offset management.
+- [x] Retry and dead-letter handling.
+- [x] Graceful dispatcher shutdown.
+
+#### Learning
+
+- [x] Detailed Kafka notes added to LEARNINGS.md.
+- [x] Kafka and RabbitMQ architectural roles documented.
+- [ ] Independently explain Kafka partitions and offsets.
+- [ ] Explain consumer groups and event replay.
+- [ ] Explain the transactional outbox failure window.
+- [ ] Explain at-least-once delivery and idempotency.
+
+#### Validation
+
+- [x] Twelve focused Kafka tests passed.
+- [x] Python compilation successful.
+- [x] Live end-to-end claim processing previously validated.
+- [x] In-flight shutdown regression test passed.
+- [ ] Production monitoring and deployment audit.
+
+### 9. Next milestone
+
+Day 11 - RAGAS evaluation and metrics validation.
+
+Review the existing evaluation implementation before adding
+new functionality. Reuse completed work and measure actual
+evaluation quality, latency and failure behavior.

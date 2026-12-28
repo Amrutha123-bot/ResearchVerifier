@@ -14,10 +14,14 @@ from common.rate_limiter import check_rate_limit
 from common.mq import check_rabbitmq
 from common.qdrant_client import check_qdrant
 from common.outbox import dispatch_one
+from common.config import ENABLE_KAFKA
+from common.kafka_outbox import dispatch_one as dispatch_kafka_one
+from common.kafka import close_kafka_producer
 
 from services.gateway.routers.submissions import router as submissions_router
 from services.gateway.routers.claims import router as claims_router
 from services.gateway.routers.documents import router as documents_router
+from services.gateway.routers.feedback import router as feedback_router
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +44,38 @@ async def outbox_dispatch_loop():
             await asyncio.sleep(1)
 
 
+async def kafka_outbox_dispatch_loop():
+    while True:
+        dispatch_task = asyncio.create_task(
+            run_in_threadpool(dispatch_kafka_one)
+        )
+
+        try:
+            dispatched = await asyncio.shield(dispatch_task)
+
+            if not dispatched:
+                await asyncio.sleep(1)
+
+        except asyncio.CancelledError:
+            try:
+                await asyncio.shield(dispatch_task)
+            except Exception:
+                logger.exception(
+                    "Kafka outbox dispatch failed during shutdown."
+                )
+            raise
+
+        except Exception:
+            logger.exception(
+                "Unexpected error in Kafka outbox dispatcher. Retrying in 1 second."
+            )
+            await asyncio.sleep(1)
+
+
 def create_app(
     db_initializer=init_db,
     enable_outbox_dispatcher=True,
+    enable_kafka_dispatcher=ENABLE_KAFKA,
 ):
 
     @asynccontextmanager
@@ -50,11 +83,18 @@ def create_app(
         db_initializer()
 
         dispatcher_task = None
+        kafka_dispatcher_task = None
 
         if enable_outbox_dispatcher:
             dispatcher_task = asyncio.create_task(
                 outbox_dispatch_loop(),
                 name="outbox-dispatcher",
+            )
+
+        if enable_kafka_dispatcher:
+            kafka_dispatcher_task = asyncio.create_task(
+                kafka_outbox_dispatch_loop(),
+                name="kafka-outbox-dispatcher",
             )
 
         try:
@@ -64,6 +104,12 @@ def create_app(
                 dispatcher_task.cancel()
                 with suppress(asyncio.CancelledError):
                     await dispatcher_task
+
+            if kafka_dispatcher_task is not None:
+                kafka_dispatcher_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await kafka_dispatcher_task
+                await run_in_threadpool(close_kafka_producer)
 
     app = FastAPI(
         title="Research Verifier API",
@@ -75,6 +121,7 @@ def create_app(
     app.include_router(submissions_router)
     app.include_router(claims_router)
     app.include_router(documents_router)
+    app.include_router(feedback_router)
 
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):

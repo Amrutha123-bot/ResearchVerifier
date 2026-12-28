@@ -15,6 +15,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Boolean,
+    BigInteger
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
@@ -61,6 +62,7 @@ class EvidenceClassification(str, enum.Enum):
     supports = "supports"
     refutes = "refutes"
     neutral = "neutral"
+    unclassified = "unclassified"
 
 
 class SourceType(str, enum.Enum):
@@ -253,4 +255,45 @@ class OutboxEvent(Base):
 
     __table_args__ = (
         Index("ix_outbox_status_created", "status", "created_at"),
+    )
+
+class KafkaOutboxEvent(Base):
+    """Durable events waiting to be delivered to Kafka."""
+
+    __tablename__ = "kafka_outbox_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    topic = Column(String(120), nullable=False)
+    event_key = Column(String(200), nullable=False)
+    event_type = Column(String(100), nullable=False)
+    aggregate_type = Column(String(30), nullable=False)
+    aggregate_id = Column(UUID(as_uuid=True), nullable=False)
+    payload = Column(JSONB, nullable=False)
+    status = Column(
+        String(20), nullable=False, default="pending", server_default="pending"
+    )
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    locked_by = Column(String(36), nullable=True)
+    locked_until = Column(DateTime(timezone=True), nullable=True)
+    published_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    __table_args__ = (
+        Index("ix_kafka_outbox_status_created", "status", "created_at"),
+    )
+
+class KafkaProcessedEvent(Base):
+    """Tracks Kafka events successfully processed by this service."""
+
+    __tablename__ = "kafka_processed_events"
+
+    event_id = Column(UUID(as_uuid=True), primary_key=True)
+    topic = Column(String(120), nullable=False)
+    partition = Column(Integer, nullable=False)
+    offset = Column(BigInteger, nullable=False)
+    processed_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
     )

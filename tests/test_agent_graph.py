@@ -1,7 +1,7 @@
 from unittest.mock import patch
 from services.agent_service.graph import agent_graph
 
-
+import pytest
 def test_agent_graph():
     evidence = [{
         "document_id": "doc-1",
@@ -137,3 +137,79 @@ def test_web_search_exception_preserves_document_evidence():
     assert output["limited_evidence"] is True
     assert "web evidence was unavailable" in output["explanation"].lower()
     mock_search.assert_called_once()
+
+
+def test_document_only_does_not_use_web_search():
+    evidence = [{
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_index": 0,
+        "text": "Document evidence."
+    }]
+
+    result = {
+        "verdict": "not_enough_info",
+        "explanation": "Insufficient document evidence.",
+        "confidence": 0.2
+    }
+
+    with patch(
+        "services.agent_service.nodes.retrieve_evidence",
+        return_value=evidence
+    ) as mock_retrieve, patch(
+        "services.agent_service.nodes.web_search"
+    ) as mock_search, patch(
+        "services.agent_service.nodes.verify_with_evidence",
+        return_value=result
+    ):
+        output = agent_graph.invoke({
+            "claim": "Test claim",
+            "selected_sources": ["document"]
+        })
+
+    mock_retrieve.assert_called_once()
+    mock_search.assert_not_called()
+    assert output["verdict"] == "not_enough_info"
+
+
+def test_web_only_skips_document_retrieval():
+    web_evidence = [{
+        "source": "web",
+        "title": "Test source",
+        "url": "https://example.com",
+        "text": "Web evidence.",
+        "score": 0.9
+    }]
+
+    result = {
+        "verdict": "supported",
+        "explanation": "Web evidence confirms the claim.",
+        "confidence": 0.95
+    }
+
+    with patch(
+        "services.agent_service.nodes.retrieve_evidence"
+    ) as mock_retrieve, patch(
+        "services.agent_service.nodes.web_search",
+        return_value=web_evidence
+    ) as mock_search, patch(
+        "services.agent_service.nodes.verify_with_evidence",
+        return_value=result
+    ):
+        output = agent_graph.invoke({
+            "claim": "Test claim",
+            "selected_sources": ["web"]
+        })
+
+    mock_retrieve.assert_not_called()
+    mock_search.assert_called_once()
+    assert output["evidence"] == web_evidence
+    assert output["verdict"] == "supported"
+
+
+def test_academic_source_is_rejected():
+    with pytest.raises(ValueError, match="Unsupported evidence sources"):
+        agent_graph.invoke({
+            "claim": "Test claim",
+            "selected_sources": ["academic"]
+        })

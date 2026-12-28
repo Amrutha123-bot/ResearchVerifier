@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from common.database import get_db
-from common.models import Submission, Claim, Document, ClaimStatus, InputType, SubmissionStatus
+from common.models import Submission, Claim, Document, ClaimStatus, InputType, SubmissionStatus, KafkaOutboxEvent
 from common.schemas import (
     ClaimCreate,
     ClaimCreatedResponse,
@@ -15,7 +15,7 @@ from common.schemas import (
     SubmissionDetailRead,
 )
 from common.config import MAX_CLAIMS_PER_SUBMISSION
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
@@ -297,6 +297,28 @@ def verify_claims(
             )
 
         if submission.status != SubmissionStatus.review_required:
+            if submission.status == SubmissionStatus.verifying:
+                existing_claims = db.query(Claim).filter(
+                    Claim.id.in_(request.claim_ids),
+                    Claim.submission_id == submission_id,
+                ).all()
+                existing_by_id = {
+                    claim.id: claim for claim in existing_claims
+                }
+
+                if all(
+                    claim_id in existing_by_id
+                    and existing_by_id[claim_id].status == ClaimStatus.approved
+                    for claim_id in request.claim_ids
+                ):
+                    return {
+                        "submission_id": str(submission_id),
+                        "approved_claims": [
+                            str(claim_id) for claim_id in request.claim_ids
+                        ],
+                        "message": f"{len(request.claim_ids)} claims approved",
+                    }
+
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Submission must be awaiting review",
@@ -330,11 +352,38 @@ def verify_claims(
                     detail="Only draft or approved claims are allowed",
                 )
 
-        # Approve draft claims only.
+        # Approve draft claims and create events only for new transitions.
+        newly_approved_claims = []
+
         for claim in claims:
             if claim.status == ClaimStatus.draft:
                 claim.status = ClaimStatus.approved
+                newly_approved_claims.append(claim)
 
+        for claim in newly_approved_claims:
+            event_id = uuid4()
+
+            db.add(
+                KafkaOutboxEvent(
+                    id=event_id,
+                    topic="claim.submitted",
+                    event_key=str(claim.id),
+                    event_type="claim.submitted",
+                    aggregate_type="claim",
+                    aggregate_id=claim.id,
+                    payload={
+                        "event_id": str(event_id),
+                        "claim_id": str(claim.id),
+                        "submission_id": str(submission_id),
+                        "claim_text": claim.text,
+                        "selected_sources": list(
+                            submission.selected_sources or []
+                        ),
+                    },
+                )
+            )
+
+        submission.status = SubmissionStatus.verifying
         db.flush()
 
         response = {

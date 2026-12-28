@@ -38,6 +38,12 @@ REDIS_URL = service_url("REDIS_URL", "redis")
 RABBITMQ_URL = service_url("RABBITMQ_URL", "rabbitmq")
 QDRANT_URL = service_url("QDRANT_URL", "qdrant")
 
+KAFKA_BOOTSTRAP_SERVERS = os.environ.get(
+    "KAFKA_BOOTSTRAP", "kafka:29092"
+)
+ENABLE_KAFKA = os.environ.get("ENABLE_KAFKA", "false").lower() == "true"
+
+
 def positive_int_setting(name, default):
     raw_value = os.environ.get(name, str(default))
 
