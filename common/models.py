@@ -194,13 +194,16 @@ class EvalScore(Base):
     __tablename__ = "eval_scores"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    verdict_id = Column(UUID(as_uuid=True), ForeignKey("verdicts.id"), nullable=False, index=True)
+    verdict_id = Column(UUID(as_uuid=True), ForeignKey("verdicts.id"), nullable=False)
     faithfulness = Column(Float, nullable=True)
     context_precision = Column(Float, nullable=True)
     judge_model = Column(String(100), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     verdict = relationship("Verdict", back_populates="eval_scores")
+    __table_args__ = (
+        UniqueConstraint("verdict_id", name="uq_eval_scores_verdict_id"),
+    )
 
 
 class Feedback(Base):

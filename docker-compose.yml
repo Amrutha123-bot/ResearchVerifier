@@ -159,6 +159,26 @@ services:
         condition: service_started
 
 
+  eval-worker:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    container_name: rv-eval-worker
+    restart: unless-stopped
+    command: ["python", "-m", "services.eval_worker.worker"]
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY}
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/verifier
+      RABBITMQ_URL: amqp://verifier:verifier_dev@rabbitmq:5672/
+      REDIS_URL: redis://redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+    networks:
+      - verifier_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
   kafka-worker:
     build:
       context: .

@@ -5,15 +5,18 @@ from sqlalchemy import or_, select
 
 from common.database import SessionLocal
 from common.models import OutboxEvent, utc_now
-from common.mq import publish_ingestion_job
+from common.mq import (
+    publish_ingestion_job,
+    publish_evaluation_job,
+)
 
 
-def dispatch_one(session_factory=SessionLocal):
+def dispatch_one(session_factory=SessionLocal, event_id=None):
     owner = str(uuid4())
     now = utc_now()
 
     with session_factory.begin() as db:
-        event = db.scalar(
+        query = (
             select(OutboxEvent)
             .where(
                 OutboxEvent.status == "pending",
@@ -23,8 +26,13 @@ def dispatch_one(session_factory=SessionLocal):
                 ),
             )
             .order_by(OutboxEvent.created_at)
-            .with_for_update(skip_locked=True)
-            .limit(1)
+        )
+
+        if event_id is not None:
+            query = query.where(OutboxEvent.id == event_id)
+
+        event = db.scalar(
+            query.with_for_update(skip_locked=True).limit(1)
         )
 
         if event is None:
@@ -38,13 +46,17 @@ def dispatch_one(session_factory=SessionLocal):
         event.attempts += 1
 
     try:
-        if event_type != "document.ingestion.requested":
-            raise ValueError("Unsupported outbox event type")
-
-        publish_ingestion_job(
-            payload["document_id"],
-            payload["file_path"],
-        )
+        if event_type == "document.ingestion.requested":
+            publish_ingestion_job(
+                payload["document_id"],
+                payload["file_path"],
+            )
+        elif event_type == "verdict.evaluation.requested":
+            publish_evaluation_job(payload["verdict_id"])
+        else:
+            raise ValueError(
+                f"Unsupported outbox event type: {event_type}"
+            )
 
     except Exception as exc:
         with session_factory.begin() as db:
@@ -80,4 +92,3 @@ def dispatch_one(session_factory=SessionLocal):
             event.locked_until = None
 
     return True
-

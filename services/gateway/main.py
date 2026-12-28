@@ -1,11 +1,19 @@
+
 import asyncio
 import logging
+import time
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from starlette.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse, Response
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Histogram,
+    generate_latest,
+)
 from redis.exceptions import RedisError
+from starlette.concurrency import run_in_threadpool
 
 from common.database import init_db
 from common.db import check_postgres
@@ -23,7 +31,20 @@ from services.gateway.routers.claims import router as claims_router
 from services.gateway.routers.documents import router as documents_router
 from services.gateway.routers.feedback import router as feedback_router
 
+
 logger = logging.getLogger(__name__)
+
+HTTP_REQUESTS = Counter(
+    "rv_http_requests_total",
+    "Total HTTP requests",
+    ["method", "route", "status"],
+)
+
+HTTP_REQUEST_DURATION = Histogram(
+    "rv_http_request_duration_seconds",
+    "HTTP request duration in seconds",
+    ["method", "route"],
+)
 
 
 async def outbox_dispatch_loop():
@@ -125,35 +146,64 @@ def create_app(
 
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
-        path = request.url.path
+        start_time = time.perf_counter()
+        method = request.method
+        route = request.url.path
+        status = 500
 
-        protected = (
-            path == "/claims"
-            or path.startswith("/claims/")
-            or path == "/submissions"
-            or path.startswith("/submissions/")
-        )
+        try:
+            path = request.url.path
 
-        if protected:
-            client_ip = request.client.host if request.client else "unknown"
+            protected = (
+                path == "/claims"
+                or path.startswith("/claims/")
+                or path == "/submissions"
+                or path.startswith("/submissions/")
+            )
 
-            try:
-                allowed = await run_in_threadpool(
-                    check_rate_limit, client_ip
-                )
-            except RedisError:
-                return JSONResponse(
-                    status_code=503,
-                    content={"detail": "Rate limiter unavailable"},
+            if protected:
+                client_ip = (
+                    request.client.host if request.client else "unknown"
                 )
 
-            if not allowed:
-                return JSONResponse(
-                    status_code=429,
-                    content={"detail": "Too many requests"},
-                )
+                try:
+                    allowed = await run_in_threadpool(
+                        check_rate_limit, client_ip
+                    )
+                except RedisError:
+                    status = 503
+                    return JSONResponse(
+                        status_code=503,
+                        content={"detail": "Rate limiter unavailable"},
+                    )
 
-        return await call_next(request)
+                if not allowed:
+                    status = 429
+                    return JSONResponse(
+                        status_code=429,
+                        content={"detail": "Too many requests"},
+                    )
+
+            response = await call_next(request)
+            status = response.status_code
+            return response
+
+        finally:
+            duration = time.perf_counter() - start_time
+
+            route_object = request.scope.get("route")
+            route = getattr(route_object, "path", route)
+
+            HTTP_REQUESTS.labels(
+                method=method,
+                route=route,
+                status=str(status),
+            ).inc()
+
+            HTTP_REQUEST_DURATION.labels(
+                method=method,
+                route=route,
+            ).observe(duration)
 
     @app.get("/")
     def root():
@@ -183,6 +233,13 @@ def create_app(
                 "service": "gateway",
                 "dependencies": services,
             },
+        )
+
+    @app.get("/metrics", include_in_schema=False)
+    def metrics():
+        return Response(
+            content=generate_latest(),
+            media_type=CONTENT_TYPE_LATEST,
         )
 
     return app

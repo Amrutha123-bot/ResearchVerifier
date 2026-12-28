@@ -15,6 +15,7 @@ COPY ./common ./common
 COPY ./services/gateway ./services/gateway
 COPY ./services/ingest_worker ./services/ingest_worker
 COPY ./services/kafka_worker ./services/kafka_worker
+COPY ./services/eval_worker ./services/eval_worker
 
 EXPOSE 8000
 

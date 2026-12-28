@@ -1,4 +1,4 @@
-# Handoff: Research Verifier (read this first)
+﻿# Handoff: Research Verifier (read this first)
 
 Paste this whole file into any AI tool as the first message, or save it in the repo as `docs/handoff.md`. It replaces the earlier chat, which the new tool cannot see.
 
@@ -218,11 +218,7 @@ Independent understanding still needs validation:
 
 ### 8. Remaining project work
 
-Day 11:
-- Inspect existing RAGAS evaluation implementation.
-- Reuse completed evaluation functionality.
-- Validate evaluation metrics and failure handling.
-- Record measured results.
+Day 11: Completed. See the Day 11 completion update below and docs/progress.md.
 
 Later milestones:
 - MCP approval workflow validation.
@@ -234,10 +230,32 @@ Later milestones:
 
 ### 9. Next exact action
 
-Review Git status and current changes before creating
-the Day 10 checkpoint.
+Review Git status and confirm Day 11 implementation and documentation changes before staging. Do not include docker-compose.yml.bak.
 
 Do not repeat completed Kafka tests unnecessarily.
 
 Continue one task at a time, separating implementation,
 learning and validation.
+
+### Day 11 completion update
+
+Completed:
+- RAGAS evaluator and asynchronous evaluation worker.
+- Evaluation retry and dead-letter handling.
+- Transactional outbox trigger from verdict processing.
+- Prometheus gateway HTTP metrics.
+- Evidence-labelled context formatting for RAGAS.
+- Focused evaluator tests and fresh live end-to-end validation.
+
+Latest measured live evaluation:
+- Faithfulness: 1.0.
+- Context Precision: 0.99999999998.
+- Judge: openai/gpt-oss-20b.
+- Score persisted successfully.
+
+Learning was intentionally skipped at the user's request.
+
+Remaining:
+- Rerun the full test suite after the final evaluator change.
+- Commit the Day 11 implementation and documentation.
+- Continue with Day 12 MCP implementation.

@@ -219,3 +219,23 @@ Result: PASS.
 - Focused automated validation: PASS.
 - Previously demonstrated live workflow: PASS.
 - Production readiness: Not yet validated.
+
+## 8. Day 11 - RAGAS Evaluation Results
+
+- Evaluator unit tests: 4 passed.
+- Evaluation worker tests: 5 passed.
+- Outbox tests: 4 passed.
+- Full suite before the final labelled-context change: 386 passed.
+- Fresh end-to-end evaluation: PASS.
+- Judge model: openai/gpt-oss-20b.
+- Faithfulness: 1.0.
+- Context Precision: 0.99999999998.
+- Evaluation score successfully persisted in PostgreSQL.
+- Groq returned HTTP 429 during evaluation; automatic retries recovered and the job completed.
+
+The labelled-context change preserves evidence identity using title and source metadata. The fresh validation improved Faithfulness from the earlier observed 0.0 to 1.0.
+
+These are results from one fresh validation run, not a general accuracy guarantee.
+
+The full test suite has not yet been rerun after the final evaluator change.
+Production readiness remains unvalidated.

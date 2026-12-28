@@ -1866,3 +1866,635 @@ Day 11 - RAGAS evaluation and metrics validation.
 Review the existing evaluation implementation before adding
 new functionality. Reuse completed work and measure actual
 evaluation quality, latency and failure behavior.
+
+## Day 11 - RAGAS Evaluation and Metrics
+
+### 1. Objective and planned work
+
+The objective of Day 11 was to introduce asynchronous evaluation of
+generated verdicts using RAGAS.
+
+The verification API should return its verdict without waiting for
+evaluation. A separate evaluation worker should calculate quality
+metrics and persist them for later inspection.
+
+Required metrics:
+
+- Faithfulness: measures whether the generated response is supported
+  by the retrieved evidence.
+- Context Precision: measures whether retrieved contexts are relevant
+  to the claim and response.
+
+Planned architecture:
+
+1. A claim is submitted through the gateway.
+2. Kafka processes the claim-submitted event.
+3. The verification workflow generates a verdict and evidence.
+4. A transactional outbox event requests evaluation.
+5. The gateway dispatcher publishes the evaluation job to RabbitMQ.
+6. The evaluation worker consumes the job.
+7. RAGAS calls the configured LLM judge.
+8. Evaluation scores are persisted in PostgreSQL.
+9. Scores can be inspected independently of the original API request.
+
+The implementation was designed to reuse the existing Groq
+configuration, PostgreSQL models, RabbitMQ infrastructure and
+transactional outbox rather than introduce duplicate infrastructure.
+
+### 2. Initial investigation and implementation design
+
+Before writing additional code, the existing evaluation-related
+implementation and installed RAGAS version were inspected.
+
+Findings:
+
+- RAGAS version: 0.4.4.
+- Metrics available:
+  - ragas.metrics.collections.Faithfulness
+  - ragas.metrics.collections.ContextPrecisionWithoutReference
+- Evaluation API: ascore(user_input, response, retrieved_contexts).
+- Existing Groq configuration was available through common.llm_client.py.
+- The existing GROQ_API_KEY and GROQ_MODEL settings could be reused.
+- Evidence records already contained snippets and source metadata.
+- EvalScore was the persistence model for evaluation results.
+
+The evaluator was designed to load the claim, verdict and evidence,
+perform the expensive LLM evaluation outside the database session,
+and persist the resulting scores afterward.
+
+This avoids holding a database connection open while waiting for
+external LLM requests.
+
+### 3. Database and evaluator implementation
+
+#### 3.1 Evaluation score persistence
+
+The EvalScore model stores:
+
+- verdict_id
+- faithfulness
+- context_precision
+- judge_model
+- created_at
+
+The Verdict relationship to EvalScore was used to associate each
+evaluation with its generated verdict.
+
+The evaluator supports:
+
+- Loading the relevant claim and verdict.
+- Retrieving available evidence snippets.
+- Running both RAGAS metrics.
+- Persisting the returned scores.
+- Skipping evaluation when a score already exists.
+- Returning null metric values when no usable evidence exists.
+
+The no-evidence behavior is important: the system must not fabricate
+an evaluation score when there is nothing to evaluate.
+
+#### 3.2 RAGAS metric construction
+
+Implemented in:
+
+services/eval_worker/evaluator.py
+
+The _build_metrics() function constructs the configured LLM judge
+and the two RAGAS metrics.
+
+The existing Groq client and model configuration are reused.
+
+#### 3.3 Token-limit problem and correction
+
+During the first live evaluation, the RAGAS request encountered
+IncompleteOutputException.
+
+Investigation showed that the configured LLM factory call did not
+specify an adequate completion-token limit.
+
+Correction:
+
+The LLM factory configuration was updated to specify:
+
+max_completion_tokens=4096
+
+The evaluator was compiled successfully after the change, and
+the evaluation worker image was rebuilt.
+
+This addressed the missing explicit completion-token configuration.
+It did not eliminate provider-side rate limits.
+
+### 4. RabbitMQ evaluation worker
+
+#### 4.1 Queue topology
+
+Implemented evaluation-specific RabbitMQ topology in:
+
+common/mq.py
+
+Queues:
+
+- verdict_evaluation
+- verdict_evaluation_dlx
+- verdict_evaluation_dlq
+- verdict_evaluation_retry_10s
+- verdict_evaluation_retry_30s
+- verdict_evaluation_retry_60s
+
+The evaluation queue is separate from document ingestion queues.
+
+This prevents evaluation failures from interfering with PDF ingestion.
+
+#### 4.2 Publishing evaluation jobs
+
+Added:
+
+- declare_evaluation_topology()
+- publish_evaluation_job()
+- publish_evaluation_retry_message()
+
+The publisher sends the verdict identifier required by the
+evaluation worker.
+
+#### 4.3 Worker implementation
+
+Implemented in:
+
+services/eval_worker/worker.py
+
+Worker responsibilities:
+
+1. Consume evaluation messages.
+2. Parse and validate the JSON payload.
+3. Validate the verdict UUID.
+4. Validate the retry counter.
+5. Execute evaluate_verdict().
+6. Acknowledge successful or already-completed jobs.
+7. Retry transient failures.
+8. Send malformed or exhausted jobs to the dead-letter queue.
+
+The worker uses manual acknowledgements and prefetch=1.
+
+This prevents messages from being acknowledged before processing
+has completed.
+
+Retry publication failure results in nack/requeue rather than
+silently losing the evaluation request.
+
+#### 4.4 Docker integration
+
+Updated:
+
+- services/gateway/Dockerfile
+- docker-compose.yml
+
+The evaluation worker code is included in the relevant Docker image
+build context and the worker receives its required configuration,
+including database, RabbitMQ, Qdrant, Redis and Groq settings.
+
+The evaluation worker was rebuilt and started successfully.
+
+### 5. Transactional outbox integration
+
+The evaluation request must not be lost between verdict persistence
+and RabbitMQ publication.
+
+The existing generic transactional outbox was extended to support:
+
+verdict.evaluation.requested
+
+The dispatcher maps this event to publish_evaluation_job().
+
+The outbox integration also supports the evaluation event payload
+containing the verdict ID.
+
+#### Problem discovered during live testing
+
+An earlier fresh verification workflow generated a verdict but did
+not create the expected generic evaluation outbox event.
+
+Investigation identified the problem in:
+
+services/kafka_worker/processor.py
+
+The processor imported the OutboxEvent model but did not actually
+create an evaluation OutboxEvent when processing the verdict.
+
+Consequently, the Kafka workflow could complete without triggering
+the RAGAS evaluation pipeline.
+
+#### Correction
+
+An OutboxEvent was added to the same database transaction as the
+Kafka outbox and processed-event records.
+
+Event details:
+
+- event_type: verdict.evaluation.requested
+- aggregate_type: verdict
+- aggregate_id: verdict ID
+- payload: verdict ID
+
+This makes the evaluation request part of the same transaction
+as the verdict-processing records.
+
+The Kafka worker image was rebuilt and restarted.
+
+A later fresh workflow confirmed that the generic outbox event
+was created and published successfully.
+
+### 6. Prometheus metrics endpoint
+
+The gateway already had application lifecycle and dispatcher
+functionality. Day 11 added HTTP-level Prometheus instrumentation.
+
+Updated:
+
+- requirements.txt
+- services/gateway/main.py
+
+Added dependency:
+
+prometheus-client
+
+Metrics:
+
+1. rv_http_requests_total
+   - Counter
+   - Labels: method, route, status.
+
+2. rv_http_request_duration_seconds
+   - Histogram
+   - Labels: method, route.
+
+The gateway exposes:
+
+GET /metrics
+
+The endpoint uses generate_latest() to expose Prometheus metrics.
+
+The gateway image was rebuilt and the endpoint was smoke-tested.
+
+Important limitation:
+
+The current endpoint exposes gateway HTTP request metrics.
+It does not yet expose RAGAS score distributions, evaluation queue
+depth, worker throughput or evaluation latency.
+
+Those remain separate monitoring tasks.
+
+### 7. First live RAGAS evaluation and debugging
+
+A previously existing verdict was used for an initial evaluation.
+
+The worker successfully reached Groq, but the first evaluation
+encountered an incomplete-output error.
+
+After the token configuration change, subsequent evaluation requests
+also encountered HTTP 429 responses from Groq.
+
+The OpenAI-compatible client performed automatic retries.
+
+The worker's retry mechanism also remained available for transient
+job failures.
+
+A previously evaluated verdict was not suitable for validating
+the new configuration because evaluator idempotency correctly
+skipped an existing score.
+
+Therefore, a fresh verdict was required for a clean validation.
+
+#### First observed evaluation result
+
+An earlier fresh evaluation produced:
+
+- Faithfulness: 0.0
+- Context Precision: approximately 0.6792
+- Judge: openai/gpt-oss-20b
+
+The evidence snippets were inspected.
+
+All five retrieved web evidence records substantively supported
+the claim:
+
+"The Earth orbits the Sun."
+
+The generated verdict also correctly explained the evidence.
+
+The zero Faithfulness result therefore required investigation
+rather than being accepted as proof that the verdict was unsupported.
+
+### 8. Faithfulness root-cause investigation
+
+RAGAS Faithfulness was inspected at implementation level.
+
+The metric performs two major operations:
+
+1. Generate atomic statements from the response.
+2. Judge whether those statements can be inferred from the
+   retrieved contexts.
+
+The Faithfulness score is calculated from the proportion of
+statements judged true.
+
+A diagnostic run inspected the actual statements generated by
+the model and the corresponding NLI verdicts.
+
+Eight statements were generated from the explanation.
+
+The explanation contained references such as:
+
+- Evidence 1
+- Evidence 2
+- Evidence 3
+- Evidence 4
+- Evidence 5
+
+However, the evaluator passed only concatenated evidence snippets.
+
+The evidence titles and source identities were not preserved
+in the contexts supplied to RAGAS.
+
+The NLI judge therefore received an explanation referring to
+numbered evidence items without receiving corresponding
+numbered evidence contexts.
+
+The diagnostic returned false verdicts for all eight statements.
+
+The reasons showed that the judge could not reliably associate
+the numbered evidence references with the unlabelled context.
+
+This identified an input-alignment problem between the generated
+explanation and the retrieved contexts.
+
+It was not sufficient to conclude that the central claim was
+unsupported.
+
+### 9. Labelled evidence context correction
+
+Investigation of the Evidence model and Kafka processor confirmed
+that the required metadata was already stored:
+
+- title
+- source_url
+- source_ref
+- source_type
+- snippet
+- relevance_score
+
+No database migration or new evidence schema was necessary.
+
+The evaluator was changed to retrieve Evidence records rather
+than only Evidence.snippet.
+
+Evidence is ordered by:
+
+1. Relevance score, descending, with null values last.
+2. Evidence ID for deterministic ordering.
+
+Each context is now formatted with:
+
+- Evidence number.
+- Evidence title.
+- Source URL or source reference.
+- Evidence snippet.
+
+Example structure:
+
+Evidence 1 | Title: ... | Source: ...
+[Evidence snippet]
+
+Evidence 2 | Title: ... | Source: ...
+[Evidence snippet]
+
+This preserves evidence identity and makes the context structure
+consistent with references in the generated explanation.
+
+#### Regression test
+
+A new evaluator test was added:
+
+test_evaluator_passes_labelled_evidence_contexts
+
+The test verifies that:
+
+- Evidence is passed to the scoring function.
+- The context begins with an Evidence label.
+- The evidence snippet is included.
+
+The focused evaluator test suite passed:
+
+4 passed.
+
+The evaluator was compiled successfully and the evaluation worker
+was rebuilt with the updated implementation.
+
+### 10. Final live end-to-end validation
+
+A completely fresh submission was created after the labelled-context
+fix.
+
+Submission:
+
+37581c79-032d-4a6c-a835-ab02f7a54251
+
+Input:
+
+Day 11 RAGAS labelled-context validation
+
+Claim:
+
+The Earth orbits the Sun.
+
+Claim ID:
+
+f313d518-ec01-4138-b1f8-1118c3ac8c0d
+
+The claim was approved through the gateway verification endpoint.
+
+The following sequence was then confirmed:
+
+1. Gateway accepted the submission.
+2. Claim creation succeeded.
+3. Claim approval succeeded.
+4. Kafka processing completed.
+5. Claim status became done.
+6. A verdict was persisted.
+7. The generic evaluation outbox event was created.
+8. The outbox event reached published status.
+9. RabbitMQ delivered the evaluation job.
+10. The evaluation worker called the Groq judge.
+11. RAGAS completed both metric evaluations.
+12. EvalScore was persisted in PostgreSQL.
+
+The database query confirmed:
+
+- Claim status: done
+- Event type: verdict.evaluation.requested
+- Outbox status: published
+
+Verdict ID:
+
+980278bd-2a9b-4801-982c-aa746e2d28c2
+
+#### Final persisted RAGAS result
+
+Judge model:
+
+openai/gpt-oss-20b
+
+Faithfulness:
+
+1.0
+
+Context Precision:
+
+0.99999999998
+
+The score row was confirmed directly in PostgreSQL.
+
+This demonstrated that the labelled-context correction resolved
+the previously observed Faithfulness mismatch in this test case.
+
+#### Rate-limit behavior during final validation
+
+Groq returned a mixture of:
+
+- HTTP 200 OK
+- HTTP 429 Too Many Requests
+
+The client automatically retried rate-limited requests.
+
+The evaluation eventually completed and persisted both scores.
+
+This confirms successful recovery in this run, but provider
+rate limiting remains an operational constraint.
+
+### 11. Automated validation and measured results
+
+Focused evaluator tests:
+
+- Evaluator tests: 4 passed.
+
+Focused evaluation worker tests:
+
+- Evaluation worker tests: 5 passed.
+
+Outbox integration tests:
+
+- Outbox tests: 4 passed after evaluation integration.
+
+Earlier full test suite:
+
+- 386 passed.
+- 219 warnings.
+- Execution time: 82.98 seconds.
+
+Important qualification:
+
+The 386-test full-suite result was recorded before the final
+labelled-context evaluator change.
+
+The focused evaluator suite passed after that change.
+The complete suite still needs to be rerun against the final code.
+
+Python compilation was successfully performed for the modified
+evaluator, Kafka processor and gateway during implementation.
+
+Docker builds for the gateway, Kafka worker and evaluation worker
+completed successfully.
+
+The live /metrics endpoint was also smoke-tested.
+
+### 12. Project benefits
+
+| Improvement | Engineering benefit |
+|---|---|
+| RAGAS Faithfulness | Measures support for generated response statements |
+| Context Precision | Evaluates relevance of retrieved contexts |
+| Asynchronous evaluation | Does not block verdict response on scoring |
+| RabbitMQ evaluation worker | Separates evaluation workload from verification |
+| Retry queues | Provides recovery for transient evaluation failures |
+| Dead-letter queue | Isolates malformed and exhausted jobs |
+| Evaluation idempotency | Prevents duplicate score persistence |
+| Transactional outbox | Connects verdict persistence to evaluation requests |
+| Labelled evidence contexts | Preserves evidence identity for the judge |
+| Prometheus endpoint | Exposes gateway HTTP metrics |
+
+### 13. Remaining limitations and issues
+
+- Groq rate limits can increase evaluation completion time.
+- The full test suite has not been rerun after the final evaluator change.
+- Only a limited number of live evaluation cases have been measured.
+- One successful Faithfulness score of 1.0 is not a general accuracy guarantee.
+- Evaluation latency and throughput have not been benchmarked.
+- Prometheus currently exposes gateway HTTP metrics, not complete
+  evaluation or queue observability.
+- Evaluation queue depth and worker health dashboards remain pending.
+- Production monitoring and deployment validation remain pending.
+- The project still requires broader golden-set evaluation.
+- The evaluation worker's behavior under sustained provider failure
+  requires further operational validation.
+
+### 14. Day 11 completion checklist
+
+#### Implementation
+
+- [x] Inspect and reuse the existing RAGAS and Groq configuration.
+- [x] Implement Faithfulness evaluation.
+- [x] Implement Context Precision evaluation.
+- [x] Persist EvalScore records.
+- [x] Implement evaluation idempotency.
+- [x] Handle verdicts with no usable evidence.
+- [x] Create RabbitMQ evaluation topology.
+- [x] Implement evaluation worker.
+- [x] Implement retry and dead-letter handling.
+- [x] Integrate evaluation requests with transactional outbox.
+- [x] Fix missing evaluation event creation in Kafka processor.
+- [x] Add labelled evidence contexts.
+- [x] Add labelled-context regression test.
+- [x] Add Prometheus HTTP metrics endpoint.
+- [x] Integrate and rebuild Docker services.
+
+#### Learning
+
+- [ ] Intentionally skipped at the user's request.
+
+#### Validation
+
+- [x] Evaluator tests: 4 passed.
+- [x] Evaluation worker tests: 5 passed.
+- [x] Outbox tests: 4 passed.
+- [x] Earlier full suite: 386 passed.
+- [x] Python compilation checks.
+- [x] Docker builds.
+- [x] Gateway /metrics smoke test.
+- [x] Live Kafka-to-verdict workflow.
+- [x] Evaluation outbox publication.
+- [x] RabbitMQ evaluation processing.
+- [x] RAGAS score persistence.
+- [x] Fresh labelled-context validation.
+- [ ] Full test suite rerun after final evaluator change.
+- [ ] Evaluation latency and throughput benchmark.
+- [ ] Production monitoring and deployment audit.
+
+### 15. Day 11 status
+
+Implementation: Core implementation completed.
+
+Learning: Intentionally skipped.
+
+Validation: Focused tests and fresh live end-to-end validation passed.
+Full regression suite after the final change remains pending.
+
+Documentation and Git checkpoint: Pending.
+
+### 16. Next milestone
+
+Day 12 - MCP server and human-approved tool workflows.
+
+Continue by inspecting the existing MCP implementation and project
+requirements before adding functionality.
+
+Preserve the human-approval requirement for write operations.
+
+Do not repeat completed Day 11 work unnecessarily.

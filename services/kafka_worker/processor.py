@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 from uuid import UUID, uuid4
 
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from common.models import (
     Evidence,
     EvidenceClassification,
     KafkaOutboxEvent,
+    OutboxEvent,
     KafkaProcessedEvent,
     SourceType,
     Submission,
@@ -222,6 +223,15 @@ def process_claim_event(
                         "explanation": explanation,
                         "confidence": confidence,
                     },
+                )
+            )
+
+            db.add(
+                OutboxEvent(
+                    event_type="verdict.evaluation.requested",
+                    aggregate_type="verdict",
+                    aggregate_id=verdict_id,
+                    payload={"verdict_id": str(verdict_id)},
                 )
             )
 

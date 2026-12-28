@@ -165,6 +165,123 @@ def publish_lease_recovery_message(payload: dict) -> None:
             mandatory=True,
         )
 
+
+    finally:
+        if connection.is_open:
+            connection.close()
+EVALUATION_QUEUE = "verdict_evaluation"
+
+
+
+
+
+
+
+EVALUATION_QUEUE = "verdict_evaluation"
+EVALUATION_DLX = "verdict_evaluation_dlx"
+EVALUATION_DLQ = "verdict_evaluation_dlq"
+
+EVALUATION_RETRY_QUEUES = [
+    ("verdict_evaluation_retry_10s", 10_000),
+    ("verdict_evaluation_retry_30s", 30_000),
+    ("verdict_evaluation_retry_60s", 60_000),
+]
+
+
+def declare_evaluation_topology(channel):
+    """Declare durable evaluation, retry, and dead-letter queues."""
+
+    channel.exchange_declare(
+        exchange=EVALUATION_DLX,
+        exchange_type="direct",
+        durable=True,
+    )
+
+    channel.queue_declare(queue=EVALUATION_DLQ, durable=True)
+    channel.queue_bind(
+        queue=EVALUATION_DLQ,
+        exchange=EVALUATION_DLX,
+        routing_key=EVALUATION_DLQ,
+    )
+
+    channel.queue_declare(
+        queue=EVALUATION_QUEUE,
+        durable=True,
+        arguments={
+            "x-dead-letter-exchange": EVALUATION_DLX,
+            "x-dead-letter-routing-key": EVALUATION_DLQ,
+        },
+    )
+
+    for queue_name, delay_ms in EVALUATION_RETRY_QUEUES:
+        channel.queue_declare(
+            queue=queue_name,
+            durable=True,
+            arguments={
+                "x-message-ttl": delay_ms,
+                "x-dead-letter-exchange": "",
+                "x-dead-letter-routing-key": EVALUATION_QUEUE,
+            },
+        )
+
+
+def publish_evaluation_job(verdict_id: str) -> None:
+    """Publish a persistent verdict evaluation job to RabbitMQ."""
+
+    connection = get_connection()
+
+    try:
+        channel = connection.channel()
+        declare_evaluation_topology(channel)
+        channel.confirm_delivery()
+
+        message = {"verdict_id": str(verdict_id)}
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=EVALUATION_QUEUE,
+            body=json.dumps(message),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+            ),
+            mandatory=True,
+        )
+    finally:
+        if connection.is_open:
+            connection.close()
+
+
+def publish_evaluation_retry_message(
+    payload: dict,
+    retry_queue: str,
+) -> None:
+    """Publish a persistent evaluation message to a validated retry queue."""
+
+    allowed_queues = {
+        queue_name for queue_name, _ in EVALUATION_RETRY_QUEUES
+    }
+
+    if retry_queue not in allowed_queues:
+        raise ValueError(f"Invalid evaluation retry queue: {retry_queue}")
+
+    connection = get_connection()
+
+    try:
+        channel = connection.channel()
+        declare_evaluation_topology(channel)
+        channel.confirm_delivery()
+
+        channel.basic_publish(
+            exchange="",
+            routing_key=retry_queue,
+            body=json.dumps(payload),
+            properties=pika.BasicProperties(
+                delivery_mode=2,
+                content_type="application/json",
+            ),
+            mandatory=True,
+        )
     finally:
         if connection.is_open:
             connection.close()
