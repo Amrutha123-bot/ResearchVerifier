@@ -239,3 +239,119 @@ These are results from one fresh validation run, not a general accuracy guarante
 
 The full test suite has not yet been rerun after the final evaluator change.
 Production readiness remains unvalidated.
+
+## 9. Day 12 — MCP Server: Validation Results
+
+### 9.1 Environment and dependency
+
+- MCP SDK installed: `1.30.0`.
+- Dependency constraint in `requirements.txt`: `mcp<2`.
+- Transport tested: MCP standard input/output (stdio).
+- Database used for protocol integration testing: dedicated PostgreSQL test database.
+
+### 9.2 MCP tool registration
+
+Expected tools: 6.
+
+| Tool | Category | Registration |
+|---|---|---|
+| `search_docs` | Read | Implemented |
+| `web_search` | Read | Implemented |
+| `verify_claim` | Read | Implemented |
+| `add_document` | Write | Implemented |
+| `delete_document` | Write | Implemented |
+| `correct_verdict` | Write | Implemented |
+
+All six expected tools were included in the MCP server implementation.
+
+### 9.3 Protocol integration results
+
+Test command:
+
+`pytest .\tests\test_mcp_protocol.py -v -s`
+
+Measured result:
+
+- Pytest tests passed: 1.
+- Invalid-input protocol checks passed: 20/20.
+- Successful protocol calls: 4/4.
+- Total individual protocol checks: 24/24.
+- Test execution time: 29.02 seconds.
+
+**Protocol check pass rate:**
+
+\[
+\frac{24}{24}\times100=100\%
+\]
+
+This is the pass rate for the selected protocol test cases, not a production reliability measurement.
+
+The 20 invalid-input cases were correctly rejected. The four successful calls verified valid tool invocation through the MCP protocol.
+
+The successful write calls verified pending-action request acceptance; they did not independently demonstrate approval and execution.
+
+### 9.4 Human approval and execution results
+
+Test command:
+
+`pytest .\tests\test_mcp_approval.py .\tests\test_mcp_execution.py -v`
+
+Measured result:
+
+| Test suite | Passed |
+|---|---:|
+| Approval workflow | 5 |
+| Approved-action execution | 9 |
+| Combined | 14 |
+
+Combined execution time: 3.26 seconds.
+
+The tests cover approval decisions, rejection behavior, execution authorization, operation handlers, execution tracking and idempotency.
+
+### 9.5 Overall Day 12 focused validation
+
+| Measurement | Result |
+|---|---:|
+| MCP protocol pytest tests | 1 passed |
+| Approval pytest tests | 5 passed |
+| Execution pytest tests | 9 passed |
+| Total pytest tests across these runs | 15 passed |
+| Individual protocol checks | 24/24 passed |
+| Focused test failures | 0 |
+
+The 24 protocol checks are assertions within the protocol integration test. They must not be added to the 15 pytest tests as though they were separate pytest test cases.
+
+### 9.6 Validation coverage
+
+The implementation has focused test coverage for:
+
+- MCP tool protocol invocation.
+- Invalid tool inputs.
+- Successful tool requests.
+- Human approval and rejection.
+- Prevention of unauthorized execution.
+- Duplicate decision protection.
+- Approved document addition.
+- Approved document deletion.
+- Verdict correction.
+- Execution status and idempotency.
+
+### 9.7 Outstanding validation
+
+The following results have not yet been measured or established:
+
+- Full project test-suite result after Day 12 implementation.
+- End-to-end MCP client workflow against a broader set of real application data.
+- Security testing of all MCP tool permissions.
+- Concurrency and failure-injection testing for filesystem and Qdrant deletion.
+- Production deployment and operational reliability.
+
+**Important:** The earlier Day 11 full-suite result of 386 passed tests is not a Day 12 regression result. It must not be reused as evidence that the current complete project suite passes.
+
+### 9.8 Day 12 result
+
+The focused MCP protocol, approval and execution tests passed.
+
+The measured protocol pass rate was 24/24 for the selected checks. Approval and execution validation produced 14 passing pytest tests.
+
+Core implementation and focused validation are complete. Full regression, security review and production-readiness validation remain pending.

@@ -2488,13 +2488,423 @@ Full regression suite after the final change remains pending.
 
 Documentation and Git checkpoint: Pending.
 
-### 16. Next milestone
 
-Day 12 - MCP server and human-approved tool workflows.
+## 17. Day 12 — MCP Server and Human-Approved Tool Workflows
 
-Continue by inspecting the existing MCP implementation and project
-requirements before adding functionality.
+### 17.1 Objective of the day
 
-Preserve the human-approval requirement for write operations.
+The objective of Day 12 was to integrate the Model Context Protocol (MCP) into Research Verifier and expose selected application capabilities as standardized tools.
 
-Do not repeat completed Day 11 work unnecessarily.
+The implementation was designed around two categories of tools:
+
+1. Read operations — allow an MCP client to retrieve information and use existing verification capabilities.
+2. Write operations — allow an MCP client to request changes, but require explicit human approval before any actual modification is executed.
+
+The goal was not simply to create an MCP server. It was to establish a controlled tool-execution layer with input validation, approval tracking, execution status, and durable application events.
+
+### 17.2 Expected impact on Research Verifier
+
+Before this implementation, the project's verification capabilities were primarily accessed through its existing application services and APIs.
+
+The MCP integration adds another standardized interface through which compatible AI clients can access those capabilities.
+
+The changes provide:
+
+- Standardized access to document search and claim verification.
+- Access to web-search functionality through an MCP tool.
+- A controlled mechanism for requesting document additions and deletions.
+- A controlled mechanism for requesting verdict corrections.
+- Human approval before executing write operations.
+- Persistent records of approval and rejection decisions.
+- Execution tracking and protection against repeated execution.
+- Integration with the existing ingestion and event-processing architecture.
+
+This makes the project more extensible while maintaining control over operations that modify application data.
+
+### 17.3 Implementation — MCP server foundation
+
+#### Step 1: MCP SDK installation and compatibility
+
+- Inspected the existing Python environment and project dependencies.
+- Configured the Python MCP SDK dependency.
+- Changed the dependency constraint from `mcp==2.4.1` to `mcp<2`.
+- Installed MCP SDK version `1.30.0`.
+- Prepared the server to communicate through the MCP standard input/output transport.
+
+The dependency adjustment was made to use the available compatible SDK version rather than keeping the earlier exact version constraint.
+
+#### Step 2: MCP server and tool registration
+
+Created the MCP server implementation under:
+
+`services/mcp_server/server.py`
+
+Registered six tools.
+
+**Read tools:**
+
+| Tool | Responsibility |
+|---|---|
+| `search_docs` | Search indexed project documents |
+| `web_search` | Retrieve web evidence |
+| `verify_claim` | Use the existing claim-verification capability |
+
+**Write tools:**
+
+| Tool | Responsibility |
+|---|---|
+| `add_document` | Request addition of a PDF document |
+| `delete_document` | Request deletion of an existing document |
+| `correct_verdict` | Request correction of a claim verdict |
+
+The server exposes the existing project capabilities instead of creating an unrelated verification implementation.
+
+### 17.4 Implementation — Input validation and pending actions
+
+#### Step 3: Write-tool input validation
+
+Created:
+
+`services/mcp_server/write_tools.py`
+
+Implemented validation for the three write tools.
+
+For document addition:
+
+- Validate the PDF filename.
+- Validate the Base64-encoded content.
+- Check the PDF file signature.
+- Enforce the 25 MB document limit.
+
+For document deletion:
+
+- Validate the document UUID.
+
+For verdict correction:
+
+- Validate the claim UUID.
+- Validate the requested verdict label.
+- Require a non-empty explanation.
+
+Invalid inputs are rejected before a pending action is created.
+
+#### Step 4: Pending-action creation
+
+Created:
+
+`services/mcp_server/actions.py`
+
+Write-tool requests do not directly modify project data.
+
+Instead, they create a persistent pending-action record containing the requested operation and its payload.
+
+The request records the requesting user and starts in a pending state.
+
+The response communicates that human approval is required and that no application data has been changed yet.
+
+This establishes the separation between requesting an operation and executing it.
+
+### 17.5 Implementation — Human approval and rejection
+
+#### Step 5: Database tracking for action execution
+
+Extended the pending-action data model with execution-tracking fields:
+
+- `execution_status`
+- `executed_at`
+- `execution_error`
+
+Created migration:
+
+`migrations/versions/8a179486ff74_track_pending_action_execution.py`
+
+The migration was applied successfully using Alembic.
+
+This allows the system to track both the human decision and the subsequent execution result.
+
+#### Step 6: Approval and rejection workflow
+
+Created:
+
+`services/mcp_server/approval.py`
+
+Implemented the `decide_action` workflow.
+
+The workflow:
+
+1. Validates the action UUID.
+2. Validates the requested decision.
+3. Retrieves and locks the pending action.
+4. Records whether the action was approved or rejected.
+5. Records the decision-maker and decision timestamp.
+6. Prevents duplicate decisions.
+
+Approval and rejection are recorded independently of execution.
+
+An approved action still requires the execution stage; approval alone does not perform the requested operation.
+
+### 17.6 Implementation — Approved-action execution
+
+#### Step 7: Execution engine
+
+Created:
+
+`services/mcp_server/executor.py`
+
+Implemented the approved-action execution mechanism.
+
+The execution engine checks that an action has been approved before dispatching it to the corresponding handler.
+
+It also records execution status and provides idempotent handling for repeated execution requests.
+
+#### Step 8: Add-document execution
+
+Implemented the document-addition handler.
+
+The handler:
+
+- Revalidates the supplied PDF data.
+- Generates a deterministic document UUID.
+- Writes the document through a temporary file.
+- Uses an atomic file replacement operation.
+- Creates the corresponding document database record.
+- Creates an ingestion outbox event.
+
+This connects MCP document addition to the existing asynchronous ingestion architecture.
+
+#### Step 9: Delete-document execution
+
+Implemented the document-deletion handler.
+
+The handler:
+
+- Locks and checks the target document.
+- Protects documents with an active ingestion-worker lease.
+- Handles pending ingestion events.
+- Marks the document for deletion.
+- Removes the corresponding Qdrant vectors.
+- Validates the document file path against the configured upload directory.
+- Removes the PDF file.
+- Clears the associated submission reference.
+- Deletes the document record.
+
+The implementation also accounts for published ingestion events rather than treating every outbox event as cancellable.
+
+Filesystem and vector-database operations still require further production-level concurrency and failure testing.
+
+#### Step 10: Verdict-correction execution
+
+Implemented the verdict-correction handler.
+
+The handler:
+
+- Validates the claim and requested verdict information.
+- Locks the relevant claim.
+- Creates a new verdict record rather than overwriting the original verification history.
+- Creates a Kafka outbox event for `verdict.issued`.
+- Creates a transactional outbox event for `verdict.evaluation.requested`.
+
+This preserves the earlier verdict history while connecting the correction to the existing event and evaluation workflows.
+
+### 17.7 Implementation — MCP protocol integration testing
+
+Created:
+
+`tests/test_mcp_protocol.py`
+
+Added a real MCP standard input/output integration test using a separate server process.
+
+The protocol validation includes:
+
+- Tool discovery.
+- Invalid-input handling.
+- Successful read-tool invocation.
+- Successful write-tool request creation.
+- Verification that invalid requests return MCP errors.
+
+The protocol test covers 24 individual checks:
+
+- 20 invalid-input cases.
+- 4 successful tool calls.
+
+The successful write-tool calls verify that valid requests are accepted through the MCP protocol. Their approval and actual execution are tested separately.
+
+The test subprocess was also configured to use the dedicated test PostgreSQL database through `TEST_POSTGRES_URL`, rather than relying on the Docker service hostname from the Windows host environment.
+
+### 17.8 Implementation — Approval and execution test suites
+
+Created:
+
+- `tests/test_mcp_approval.py`
+- `tests/test_mcp_execution.py`
+
+The approval tests cover the human decision workflow, including valid decisions and duplicate-decision protection.
+
+The execution tests cover approved-action execution and its operation-specific behavior, including:
+
+- Add-document execution.
+- Delete-document execution.
+- Verdict correction.
+- Refusal to execute actions without approval.
+- Idempotent execution behavior.
+- Execution-status tracking.
+
+### 17.9 Problems and engineering work performed
+
+The day involved more than creating the MCP tool definitions.
+
+The following engineering issues and integration tasks were addressed:
+
+1. **MCP SDK compatibility:** Adjusted the dependency constraint and installed a compatible SDK version.
+2. **Separation of approval and execution:** Ensured that approving a request does not automatically execute it.
+3. **Persistent execution tracking:** Extended the pending-action model and introduced a database migration.
+4. **Safe document ingestion:** Connected approved document additions to the existing transactional outbox and ingestion worker.
+5. **Deletion protection:** Added active-worker lease checks and filesystem path validation.
+6. **Verification-history preservation:** Implemented verdict correction by creating a new verdict instead of overwriting the previous record.
+7. **Event integration:** Connected verdict correction to the Kafka and evaluation outbox mechanisms.
+8. **MCP subprocess database configuration:** Corrected the test subprocess environment so it uses the dedicated test database.
+9. **Protocol-level testing:** Added a real stdio MCP integration test rather than relying exclusively on direct Python function tests.
+
+These steps connected the MCP implementation to the existing database, document ingestion, event-processing, and evaluation architecture.
+
+### 17.10 Validation and measured results
+
+#### MCP protocol validation
+
+Command:
+
+`pytest .\tests\test_mcp_protocol.py -v -s`
+
+Actual result:
+
+- Protocol integration test: 1 passed.
+- Invalid-input checks: 20/20 passed.
+- Successful protocol calls: 4/4 passed.
+- Total protocol checks: 24/24 passed.
+- Execution time: 29.02 seconds.
+
+#### Approval and execution validation
+
+Command:
+
+`pytest .\tests\test_mcp_approval.py .\tests\test_mcp_execution.py -v`
+
+Actual result:
+
+- Approval tests: 5 passed.
+- Execution tests: 9 passed.
+- Combined: 14 passed.
+- Execution time: 3.26 seconds.
+
+#### Validation summary
+
+| Validation | Actual result |
+|---|---:|
+| MCP tool protocol checks | 24/24 |
+| Invalid-input protocol checks | 20/20 |
+| Successful protocol calls | 4/4 |
+| Approval tests | 5 passed |
+| Execution tests | 9 passed |
+| Combined approval and execution tests | 14 passed |
+| MCP protocol pytest test | 1 passed |
+
+The protocol test and the 14 approval/execution tests represent 15 pytest tests in total, alongside the 24 individual protocol checks. They should not be reported as 39 pytest tests.
+
+### 17.11 What this implementation adds to the project
+
+| Area | Change introduced |
+|---|---|
+| AI interoperability | MCP server exposes six application tools |
+| Document search | MCP clients can search indexed documents |
+| Verification | MCP clients can invoke claim verification |
+| Web research | Web-search capability is exposed as a tool |
+| Controlled writes | Write requests create pending actions |
+| Human oversight | Approval and rejection are recorded |
+| Execution safety | Unapproved actions cannot be executed |
+| Document ingestion | Approved additions create durable ingestion events |
+| Document deletion | Active ingestion leases are checked |
+| Verdict history | Corrections create new verdict records |
+| Event architecture | Verdict corrections publish through outbox mechanisms |
+| Reliability | Execution status and idempotency are implemented |
+
+### 17.12 Remaining work and limitations
+
+The following tasks are not yet considered complete:
+
+- [ ] Verify pending-action records created through the protocol integration test.
+- [ ] Review MCP tool permissions and security boundaries.
+- [ ] Perform a deeper filesystem and concurrency audit.
+- [ ] Validate failure recovery during document deletion.
+- [ ] Run the complete project regression suite after the MCP changes.
+- [ ] Review all modified files and separate Day 9 changes from Day 12 changes.
+- [ ] Create the appropriate Git checkpoint.
+- [ ] Update the project results and handoff documentation.
+
+The successful focused tests do not establish full production readiness. Broader regression, security, concurrency, and operational validation remain necessary.
+
+### 17.13 Day 12 completion checklist
+
+#### Implementation
+
+- [x] MCP SDK configured.
+- [x] MCP server created.
+- [x] Three read tools registered.
+- [x] Three write tools registered.
+- [x] Write-tool input validation implemented.
+- [x] Pending-action creation implemented.
+- [x] Approval and rejection workflow implemented.
+- [x] Decision metadata persisted.
+- [x] Duplicate decisions prevented.
+- [x] Approved-action execution implemented.
+- [x] Add-document execution integrated with ingestion outbox.
+- [x] Delete-document execution implemented with lease protection.
+- [x] Verdict correction implemented without overwriting history.
+- [x] Execution tracking and idempotency implemented.
+- [x] MCP protocol integration tests created.
+
+#### Learning
+
+- [ ] Detailed MCP conceptual learning remains pending.
+
+#### Validation
+
+- [x] MCP protocol validation: 24/24 checks passed.
+- [x] Invalid-input validation: 20/20 passed.
+- [x] Successful protocol calls: 4/4 passed.
+- [x] Approval tests: 5 passed.
+- [x] Execution tests: 9 passed.
+- [x] Combined approval and execution tests: 14 passed.
+- [ ] Full project regression suite after MCP changes.
+- [ ] Security and concurrency audit.
+- [ ] Production-level failure testing.
+
+#### Documentation and Git
+
+- [ ] Detailed Day 12 progress recorded.
+- [ ] Day 12 measured results recorded in `docs/results.md`.
+- [ ] Day 12 changes reviewed and committed.
+- [ ] Handoff updated with the next exact task.
+
+### 18. Day 12 status
+
+**Implementation:** Core MCP server, tool registration, human approval, and approved-action execution implemented.
+
+**Learning:** Detailed MCP conceptual learning intentionally remains pending.
+
+**Validation:** MCP protocol, approval, and execution focused tests passed.
+
+**Documentation:** Detailed daily progress entry being recorded.
+
+**Git checkpoint:** Pending.
+
+**Overall:** Core Day 12 implementation completed; broader regression and production-readiness validation remain outstanding.
+
+### 19. Next milestone — Day 13: Screenshot Input and Vision Integration
+
+The next milestone is to extend the existing claim-verification workflow to accept screenshot/image claims.
+
+The objective is to let users submit screenshots as evidence or claim input and connect image understanding to the existing verification pipeline.
+
+The implementation must reuse the existing architecture and preserve the original MVP scope.
+
+Do not repeat completed MCP work or introduce unapproved scope changes.

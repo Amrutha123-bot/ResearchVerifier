@@ -229,6 +229,14 @@ class PendingAction(Base):
     decided_by = Column(String(100), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     decided_at = Column(DateTime(timezone=True), nullable=True)
+    execution_status = Column(
+        String(20),
+        nullable=False,
+        default="not_started",
+        server_default="not_started",
+    )
+    executed_at = Column(DateTime(timezone=True), nullable=True)
+    execution_error = Column(Text, nullable=True)
 class OutboxEvent(Base):
     """Durable event waiting to be delivered to RabbitMQ."""
 
