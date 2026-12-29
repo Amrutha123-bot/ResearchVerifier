@@ -80,6 +80,7 @@ def renew_document_lease(
             Document.id == document_id,
             Document.processing_owner == owner_token,
             Document.processing_lease_expires_at > func.clock_timestamp(),
+            Document.status == "indexing",
         )
         .values(
             processing_lease_expires_at=(
@@ -116,6 +117,7 @@ def finish_document(
             Document.id == document_id,
             Document.processing_owner == owner_token,
             Document.processing_lease_expires_at > func.clock_timestamp(),
+            Document.status == "indexing",
         )
         .values(
             status=status,

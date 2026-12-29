@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from common.config import ROOT_DIR
 from common.database import get_db
-from common.models import Document, OutboxEvent
+from common.document_ingestion import create_document_ingestion_records
 
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -59,24 +59,12 @@ async def upload_document(
         if first_chunk:
             raise HTTPException(status_code=400, detail="The uploaded PDF is empty.")
 
-        document = Document(
-            id=document_id,
+        create_document_ingestion_records(
+            db=db,
+            document_id=document_id,
             filename=filename,
-            mime_type="application/pdf",
-            status="queued",
+            file_path=destination,
         )
-        db.add(document)
-        db.flush()
-
-        event = OutboxEvent(
-            event_type="document.ingestion.requested",
-            aggregate_id=document_id,
-            payload={
-                "document_id": str(document_id),
-                "file_path": str(destination),
-            },
-        )
-        db.add(event)
         db.commit()
         document_saved = True
 

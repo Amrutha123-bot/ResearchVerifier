@@ -379,7 +379,10 @@ def test_execute_approved_correct_verdict(db_session):
     )
     evaluation_events = (
         db_session.query(OutboxEvent)
-        .filter(OutboxEvent.event_type == "verdict.evaluation.requested")
+        .filter(
+            OutboxEvent.event_type == "verdict.evaluation.requested",
+            OutboxEvent.aggregate_id == verdicts[1].id,
+        )
         .all()
     )
 
