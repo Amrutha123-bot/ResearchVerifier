@@ -401,7 +401,7 @@ def test_different_prompt_versions_produce_different_cache_keys():
     original_version = verification.VERIFICATION_PROMPT_VERSION
 
     try:
-        verification.VERIFICATION_PROMPT_VERSION = "2"
+        verification.VERIFICATION_PROMPT_VERSION = "test-version"
 
         second_key = build_verdict_cache_key(
             "The university was established in 2017.",
@@ -458,3 +458,123 @@ def test_invalid_llm_response_is_not_cached(
         )
 
     redis_client.set.assert_not_called()
+
+ACADEMIC_EVIDENCE = [
+    {
+        "source": "academic",
+        "title": "Research on University Development",
+        "url": "https://openalex.org/W123456",
+        "doi": "https://doi.org/10.1234/example",
+        "year": 2025,
+        "cited_by_count": 12,
+        "text": "The university was established in 2017.",
+    }
+]
+
+
+@patch("services.agent_service.verification.get_redis")
+@patch("services.agent_service.verification.generate")
+def test_academic_evidence_verification(mock_generate, mock_get_redis):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+    mock_get_redis.return_value = redis_client
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "The academic abstract supports the claim.",
+        "confidence": 0.94,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        ACADEMIC_EVIDENCE,
+    )
+
+    assert result["verdict"] == "supported"
+    assert result["evidence"] == ACADEMIC_EVIDENCE
+
+    prompt = mock_generate.call_args.kwargs["messages"][1]["content"]
+
+    assert "Academic publication (OpenAlex)" in prompt
+    assert "Research on University Development" in prompt
+    assert "https://openalex.org/W123456" in prompt
+    assert "The university was established in 2017." in prompt
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "",
+        None,
+        123,
+        "https://example.com/paper",
+        "http://openalex.org/W123",
+    ],
+)
+def test_invalid_academic_evidence_url(url):
+    evidence = [{
+        **ACADEMIC_EVIDENCE[0],
+        "url": url,
+    }]
+
+    with pytest.raises(RuntimeError, match="invalid OpenAlex URL"):
+        verify_with_evidence("Test claim", evidence)
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["", "   ", None, 123],
+)
+def test_invalid_academic_evidence_title(title):
+    evidence = [{
+        **ACADEMIC_EVIDENCE[0],
+        "title": title,
+    }]
+
+    with pytest.raises(RuntimeError, match="invalid title"):
+        verify_with_evidence("Test claim", evidence)
+
+
+def test_unsupported_evidence_source_is_rejected():
+    evidence = [{
+        "source": "unknown",
+        "text": "Some evidence.",
+    }]
+
+    with pytest.raises(RuntimeError, match="unsupported source"):
+        verify_with_evidence("Test claim", evidence)
+
+
+@patch("services.agent_service.verification.get_redis")
+@patch("services.agent_service.verification.generate")
+def test_mixed_document_web_and_academic_evidence(
+    mock_generate,
+    mock_get_redis,
+):
+    redis_client = MagicMock()
+    redis_client.__enter__.return_value = redis_client
+    redis_client.get.return_value = None
+    mock_get_redis.return_value = redis_client
+
+    evidence = SAMPLE_EVIDENCE + WEB_EVIDENCE + ACADEMIC_EVIDENCE
+
+    mock_generate.return_value = json.dumps({
+        "verdict": "supported",
+        "explanation": "All three evidence sources support the claim.",
+        "confidence": 0.96,
+    })
+
+    result = verify_with_evidence(
+        "The university was established in 2017.",
+        evidence,
+    )
+
+    assert result["verdict"] == "supported"
+    assert result["evidence"] == evidence
+
+    prompt = mock_generate.call_args.kwargs["messages"][1]["content"]
+
+    assert "doc-123" in prompt
+    assert "https://example.com/history" in prompt
+    assert "https://openalex.org/W123456" in prompt

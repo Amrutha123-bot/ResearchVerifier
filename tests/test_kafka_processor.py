@@ -249,3 +249,75 @@ def test_duplicate_event_does_not_create_second_verdict(
 
     finally:
         cleanup(factory, submission_id, claim_ids, [event_id])
+
+def test_academic_evidence_is_persisted(test_engine, monkeypatch):
+    factory = make_session_factory(test_engine)
+    submission_id, claim_ids = seed_submission(factory)
+    event_id = uuid4()
+
+    academic_evidence = {
+        "source": "academic",
+        "title": "Research on Retrieval-Augmented Generation",
+        "url": "https://openalex.org/W123456",
+        "doi": "https://doi.org/10.1234/example",
+        "year": 2025,
+        "cited_by_count": 42,
+        "text": "This is the research abstract.",
+    }
+
+    captured_state = {}
+
+    def academic_graph(state):
+        captured_state.update(state)
+        return {
+            "verdict": "supported",
+            "explanation": "Supported by academic evidence.",
+            "confidence": 0.95,
+            "evidence": [academic_evidence],
+        }
+
+    monkeypatch.setattr(processor, "SessionLocal", factory)
+    monkeypatch.setattr(
+        processor.agent_graph, "invoke", academic_graph
+    )
+
+    try:
+        result = processor.process_claim_event(
+            {
+                "event_id": str(event_id),
+                "claim_id": str(claim_ids[0]),
+                "submission_id": str(submission_id),
+            },
+            topic="claim.submitted",
+            partition=0,
+            offset=4,
+        )
+
+        assert result is True
+        assert captured_state["selected_sources"] == []
+
+        with factory() as db:
+            verdict = db.scalar(
+                select(Verdict).where(
+                    Verdict.claim_id == claim_ids[0]
+                )
+            )
+            assert verdict is not None
+
+            evidence = db.scalar(
+                select(processor.Evidence).where(
+                    processor.Evidence.verdict_id == verdict.id
+                )
+            )
+
+            assert evidence is not None
+            assert evidence.source_type.value == "academic"
+            assert evidence.content_type.value == "abstract"
+            assert evidence.title == academic_evidence["title"]
+            assert evidence.source_url == academic_evidence["url"]
+            assert evidence.source_ref == academic_evidence["doi"]
+            assert evidence.snippet == academic_evidence["text"]
+            assert evidence.citation_count == 42
+
+    finally:
+        cleanup(factory, submission_id, claim_ids, [event_id])

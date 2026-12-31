@@ -5,7 +5,11 @@ from services.agent_service.nodes import (
     retrieve_node,
     verify_node,
     web_search_node,
+    academic_search_node,
 )
+
+
+SUPPORTED_SOURCES = {"document", "web", "academic"}
 
 
 def route_before_retrieval(state: AgentState) -> str:
@@ -17,17 +21,32 @@ def route_before_retrieval(state: AgentState) -> str:
     if not selected_sources:
         raise ValueError("At least one evidence source must be selected.")
 
-    unsupported = set(selected_sources) - {"document", "web"}
+    unsupported = set(selected_sources) - SUPPORTED_SOURCES
 
     if unsupported:
         raise ValueError(
             f"Unsupported evidence sources: {sorted(unsupported)}"
         )
 
+    if "academic" in selected_sources:
+        return "academic_search"
+
     if "document" not in selected_sources and "web" in selected_sources:
         return "web_search"
 
     return "retrieve"
+
+
+def route_after_academic_search(state: AgentState) -> str:
+    selected_sources = state.get("selected_sources", [])
+
+    if "document" in selected_sources:
+        return "retrieve"
+
+    if "web" in selected_sources:
+        return "web_search"
+
+    return "verify"
 
 
 def route_after_verification(state: AgentState) -> str:
@@ -54,6 +73,7 @@ def build_graph():
     graph.add_node("retrieve", retrieve_node)
     graph.add_node("verify", verify_node)
     graph.add_node("web_search", web_search_node)
+    graph.add_node("academic_search", academic_search_node)
 
     graph.add_conditional_edges(
         START,
@@ -61,6 +81,17 @@ def build_graph():
         {
             "retrieve": "retrieve",
             "web_search": "web_search",
+            "academic_search": "academic_search",
+        },
+    )
+
+    graph.add_conditional_edges(
+        "academic_search",
+        route_after_academic_search,
+        {
+            "retrieve": "retrieve",
+            "web_search": "web_search",
+            "verify": "verify",
         },
     )
 

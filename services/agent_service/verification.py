@@ -11,7 +11,7 @@ from common.redis_client import get_redis
 from redis.exceptions import RedisError
 from services.agent_service.retrieval import retrieve_evidence
 
-VERIFICATION_PROMPT_VERSION = "1"
+VERIFICATION_PROMPT_VERSION = "2"
 
 ALLOWED_VERDICTS = {
     "supported",
@@ -147,7 +147,9 @@ def verify_with_evidence(
     # Validate all retrieved evidence.
     for item in evidence:
         if not isinstance(item, dict):
-            raise RuntimeError("Retrieved evidence must contain dictionaries.")
+            raise RuntimeError(
+                "Retrieved evidence must contain dictionaries."
+            )
 
         if (
             not isinstance(item.get("text"), str)
@@ -155,31 +157,57 @@ def verify_with_evidence(
         ):
             raise RuntimeError("Retrieved evidence contains invalid text.")
 
-        if item.get("source") == "web":
+        source = item.get("source", "document")
+
+        if source == "web":
             if (
                 not isinstance(item.get("url"), str)
-                or not item["url"].strip()
+                or not item["url"].startswith(("http://", "https://"))
             ):
                 raise RuntimeError("Web evidence has an invalid URL.")
 
-        else:
+        elif source == "academic":
+            if (
+                not isinstance(item.get("url"), str)
+                or not item["url"].startswith("https://openalex.org/")
+            ):
+                raise RuntimeError("Academic evidence has an invalid OpenAlex URL.")
+
+            if (
+                not isinstance(item.get("title"), str)
+                or not item["title"].strip()
+            ):
+                raise RuntimeError("Academic evidence has an invalid title.")
+
+        elif source == "document":
             if (
                 not isinstance(item.get("document_id"), str)
                 or not item["document_id"].strip()
             ):
-                raise RuntimeError("Retrieved evidence has an invalid document ID.")
+                raise RuntimeError(
+                    "Retrieved evidence has an invalid document ID."
+                )
 
             if (
                 type(item.get("page")) is not int
                 or type(item.get("chunk_index")) is not int
             ):
-                raise RuntimeError("Retrieved evidence has invalid source metadata.")
+                raise RuntimeError(
+                    "Retrieved evidence has invalid source metadata."
+                )
+
+        else:
+            raise RuntimeError(
+                f"Retrieved evidence has unsupported source: {source}"
+            )
 
     # Format all evidence.
     evidence_parts = []
 
     for i, item in enumerate(evidence):
-        if item.get("source") == "web":
+        source = item.get("source", "document")
+
+        if source == "web":
             evidence_parts.append(
                 f"Evidence {i + 1}\n"
                 f"Source: Web\n"
@@ -187,16 +215,29 @@ def verify_with_evidence(
                 f"URL: {item['url']}\n"
                 f"Text: {item['text']}"
             )
+
+        elif source == "academic":
+            evidence_parts.append(
+                f"Evidence {i + 1}\n"
+                f"Source: Academic publication (OpenAlex)\n"
+                f"Title: {item['title']}\n"
+                f"Year: {item.get('year', 'Unknown')}\n"
+                f"DOI: {item.get('doi') or 'Not available'}\n"
+                f"OpenAlex URL: {item['url']}\n"
+                f"Citations: {item.get('cited_by_count', 'Unknown')}\n"
+                f"Abstract: {item['text']}"
+            )
+
         else:
             evidence_parts.append(
                 f"Evidence {i + 1}\n"
+                f"Source: Document\n"
                 f"Document ID: {item['document_id']}\n"
                 f"Page: {item['page']}\n"
                 f"Chunk: {item['chunk_index']}\n"
                 f"Text: {item['text']}"
             )
 
-    # Join evidence AFTER the loop.
     evidence_text = "\n\n".join(evidence_parts)
 
     # Check Redis ONCE.

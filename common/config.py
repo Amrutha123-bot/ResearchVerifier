@@ -37,6 +37,7 @@ POSTGRES_URL = service_url("POSTGRES_URL", "postgres")
 REDIS_URL = service_url("REDIS_URL", "redis")
 RABBITMQ_URL = service_url("RABBITMQ_URL", "rabbitmq")
 QDRANT_URL = service_url("QDRANT_URL", "qdrant")
+QDRANT_API_KEY = os.getenv("QDRANT_API_KEY")
 
 KAFKA_BOOTSTRAP_SERVERS = os.environ.get(
     "KAFKA_BOOTSTRAP", "kafka:29092"
@@ -72,6 +73,9 @@ TAVILY_CACHE_TTL = positive_int_setting(
 
 OPENALEX_CACHE_TTL = positive_int_setting(
     "OPENALEX_CACHE_TTL", 86400
+)
+MAX_ACADEMIC_SEARCHES = positive_int_setting(
+    "MAX_ACADEMIC_SEARCHES", 2
 )
 
 # API rate limiting

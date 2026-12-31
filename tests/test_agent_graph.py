@@ -7,6 +7,7 @@ def test_agent_graph():
         "document_id": "doc-1",
         "page": 1,
         "chunk_index": 0,
+        "rerank_score": 8.3,
         "text": "The library opens at 9 AM."
     }]
 
@@ -107,6 +108,7 @@ def test_web_search_exception_preserves_document_evidence():
         "document_id": "doc-1",
         "page": 2,
         "chunk_index": 0,
+        "rerank_score": 8.3,
         "text": "The university was established in 2020."
     }]
 
@@ -144,6 +146,7 @@ def test_document_only_does_not_use_web_search():
         "document_id": "doc-1",
         "page": 1,
         "chunk_index": 0,
+        "rerank_score": 8.3,
         "text": "Document evidence."
     }]
 
@@ -207,9 +210,117 @@ def test_web_only_skips_document_retrieval():
     assert output["verdict"] == "supported"
 
 
-def test_academic_source_is_rejected():
-    with pytest.raises(ValueError, match="Unsupported evidence sources"):
-        agent_graph.invoke({
+def test_academic_source_is_supported():
+    academic_evidence = [{
+        "source": "academic",
+        "title": "Test publication",
+        "url": "https://openalex.org/W123",
+        "text": "Test abstract evidence."
+    }]
+    result = {
+        "verdict": "supported",
+        "explanation": "Academic evidence supports the claim.",
+        "confidence": 0.95
+    }
+
+    with patch(
+        "services.agent_service.nodes.academic_search",
+        return_value=academic_evidence
+    ) as mock_academic, patch(
+        "services.agent_service.nodes.retrieve_evidence"
+    ) as mock_retrieve, patch(
+        "services.agent_service.nodes.verify_with_evidence",
+        return_value=result
+    ):
+        output = agent_graph.invoke({
             "claim": "Test claim",
             "selected_sources": ["academic"]
         })
+
+    mock_academic.assert_called_once()
+    mock_retrieve.assert_not_called()
+    assert output["evidence"] == academic_evidence
+    assert output["verdict"] == "supported"
+def test_academic_search_exception_marks_limited_evidence():
+    document_evidence = [{
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_index": 0,
+        "rerank_score": 8.3,
+        "text": "Document evidence."
+    }]
+    result = {
+        "verdict": "supported",
+        "explanation": "Document evidence supports the claim.",
+        "confidence": 0.9
+    }
+
+    with patch(
+        "services.agent_service.nodes.academic_search",
+        side_effect=RuntimeError("OpenAlex unavailable")
+    ) as mock_academic, patch(
+        "services.agent_service.nodes.retrieve_evidence",
+        return_value=document_evidence
+    ) as mock_retrieve, patch(
+        "services.agent_service.nodes.verify_with_evidence",
+        return_value=result
+    ):
+        output = agent_graph.invoke({
+            "claim": "Test claim",
+            "selected_sources": ["academic", "document"]
+        })
+
+    mock_academic.assert_called_once()
+    mock_retrieve.assert_called_once()
+    assert output["evidence"] == document_evidence
+    assert output["verdict"] == "supported"
+    assert output["academic_search_attempted"] is True
+    assert output["academic_search_used"] is False
+    assert output["limited_evidence"] is True
+    assert "academic evidence was unavailable" in output["explanation"].lower()
+
+def test_academic_and_document_sources_are_combined():
+    academic_evidence = [{
+        "source": "academic",
+        "title": "Research publication",
+        "url": "https://openalex.org/W123",
+        "text": "Academic abstract evidence."
+    }]
+    document_evidence = [{
+        "document_id": "doc-1",
+        "page": 1,
+        "chunk_index": 0,
+        "rerank_score": 8.3,
+        "text": "Document evidence."
+    }]
+    combined = academic_evidence + document_evidence
+    result = {
+        "verdict": "supported",
+        "explanation": "Both sources support the claim.",
+        "confidence": 0.95
+    }
+
+    with patch(
+        "services.agent_service.nodes.academic_search",
+        return_value=academic_evidence
+    ) as mock_academic, patch(
+        "services.agent_service.nodes.retrieve_evidence",
+        return_value=document_evidence
+    ) as mock_retrieve, patch(
+        "services.agent_service.nodes.verify_with_evidence",
+        return_value=result
+    ) as mock_verify:
+        output = agent_graph.invoke({
+            "claim": "Test claim",
+            "selected_sources": ["academic", "document"]
+        })
+
+    mock_academic.assert_called_once()
+    mock_retrieve.assert_called_once()
+    mock_verify.assert_called_once_with(
+        claim="Test claim",
+        evidence=combined
+    )
+    assert output["evidence"] == combined
+    assert output["verdict"] == "supported"
+

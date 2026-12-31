@@ -13,3 +13,5 @@ class AgentState(TypedDict, total=False):
     limited_evidence: bool
     web_search_attempted: bool
     selected_sources: list[str] | None
+    academic_search_used: bool
+    academic_search_attempted: bool

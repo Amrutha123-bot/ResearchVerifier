@@ -355,3 +355,110 @@ The focused MCP protocol, approval and execution tests passed.
 The measured protocol pass rate was 24/24 for the selected checks. Approval and execution validation produced 14 passing pytest tests.
 
 Core implementation and focused validation are complete. Full regression, security review and production-readiness validation remain pending.
+## 10. Locust smoke benchmark (2026-12-31)
+
+Configuration: 5 virtual users, 1 user/second ramp-up, 30-second run. The test covered submission creation during user setup and submission retrieval.
+
+| Endpoint | Requests | Failures | Average | p50 | p95 |
+|---|---:|---:|---:|---:|---:|
+| GET /submissions/{id} | 141 | 0 | 13.04 ms | 13 ms | 18 ms |
+| POST /submissions (setup) | 5 | 0 | 55.39 ms | 61 ms | 120 ms |
+| Aggregated | 146 | 0 | 14.49 ms | 13 ms | 19 ms |
+
+Failure rate: 0% (146 requests).
+
+Limitations:
+- This is a small smoke test, not a high-concurrency benchmark.
+- POST latency percentiles are based on only 5 samples.
+- The test does not exercise the claim verification workflow.
+
+Artifacts:
+- `results/locust_final_stats.csv`
+- `results/locust_final_stats_history.csv`
+- `results/locust_final_failures.csv`
+- `results/locust_final_exceptions.csv`
+
+## 11. Full regression suite (2026-12-31)
+
+Command: `pytest -q`
+
+Database: `verifier_test` via `TEST_POSTGRES_URL`.
+
+| Metric | Result |
+|---|---:|
+| Passed | 434 |
+| Failed | 0 |
+| Warnings | 219 |
+| Duration | 82.61 seconds |
+
+Result: Full project test suite passed. No test failures.
+
+Warnings are deprecations from `langchain-community` and Kafka/importlib.resources dependencies; they did not affect the test result.
+
+## 12. Live end-to-end claim verification and RAGAS evaluation (2026-12-30)
+
+A live workflow was executed through the application API:
+
+1. Created a submission using `POST /submissions`.
+2. Added a claim using `POST /submissions/{id}/claims`.
+3. Requested verification using `POST /submissions/{id}/verify`.
+4. Retrieved the completed claim and its verdict using `GET /claims/{claim_id}`.
+5. Confirmed that the evaluation worker persisted a RAGAS evaluation in PostgreSQL.
+
+### 12.1 Persisted evaluation result
+
+The following database query confirmed an evaluation record for the same verdict returned by the API:
+
+``## 12. Live end-to-end claim verification and RAGAS evaluation (2026-12-30)
+
+A live workflow was executed through the application API:
+
+1. Created a submission using POST /submissions.
+2. Added a claim using POST /submissions/{id}/claims.
+3. Requested verification using POST /submissions/{id}/verify.
+4. Retrieved the completed claim and verdict using GET /claims/{claim_id}.
+5. Confirmed that the evaluation worker persisted a RAGAS evaluation in PostgreSQL.
+
+### 12.1 Persisted evaluation result
+
+The database confirmed an evaluation record for the same verdict returned by the API.
+
+| Metric | Result |
+|---|---|
+| Verdict ID | 884d0bd9-f322-47fb-9088-a37e1d8d2dbf |
+| EvalScore ID | 905bba9b-6ad1-48dc-a542-ad2258bf8d07 |
+| Faithfulness | 0.3333 |
+| Context precision | 0.7679 |
+| Judge model | openai/gpt-oss-20b |
+
+### 12.2 Result and limitations
+
+The live claim-to-verdict-to-evaluation pipeline completed successfully, and the RAGAS scores were persisted in PostgreSQL.
+
+The evaluation worker encountered transient Groq rate-limit responses during processing; retries allowed evaluation to complete.
+
+This is one successful live end-to-end sample, not a statistically representative benchmark. The faithfulness score of 0.3333 is a quality concern. Some retrieved document snippets were noisy or weakly relevant, so retrieval relevance and answer grounding need further improvement and validation.
+
+This result establishes that the asynchronous evaluation pipeline works end to end. It does not establish production-level retrieval quality or reliability.
+
+
+
+
+## 2026-12-31 â€” Consolidated validation report
+- Created and verified: docs/validation_report.md (12 sections).
+- Documents golden-set, regression, Redis, RabbitMQ, Kafka, RAGAS, MCP and Locust measurements, evidence paths, limitations and remaining work.
+- Latest recorded full regression: 434 passed, 0 failed (82.61s).
+- Latest Locust smoke: 146 requests, 0 failures; five users for 30 seconds.
+- Golden set: 40/40 correct; expected-page retrieval 39/40. G031 was correctly classified despite missing its expected page.
+- Next: review the report and synchronize remaining delivery tasks; do not repeat successful tests without a code change or evidence gap.
+
+
+## 2026-12-31 — Document evidence relevance filtering
+
+- Implemented a document-evidence filter in `services/agent_service/nodes.py`.
+- Document results with `rerank_score < 0.0` are excluded; missing scores are also excluded.
+- Existing web and academic evidence remain unaffected.
+- The `0.0` threshold is provisional and requires future calibration.
+- Added `tests/test_retrieval_node.py`.
+- Updated graph test fixtures to include realistic reranker scores.
+- Focused validation: `pytest -q .\tests\test_retrieval_node.py .\tests\test_agent_graph.py` — **10 passed in 21.34s**.

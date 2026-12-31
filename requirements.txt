@@ -26,3 +26,5 @@ langchain-openai
 prometheus-client>=0.20,<1.0
 
 mcp<2
+
+locust>=2.32,<3

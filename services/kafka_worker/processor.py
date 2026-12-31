@@ -140,12 +140,22 @@ def process_claim_event(
 
             for item in evidence_items:
                 source = item.get("source")
+                content_type = ContentType.full_text
+                citation_count = None
 
                 if source == "web":
                     source_type = SourceType.web
                     source_ref = None
                     title = item.get("title")
                     source_url = item.get("url")
+
+                elif source == "academic":
+                    source_type = SourceType.academic
+                    content_type = ContentType.abstract
+                    source_ref = item.get("doi")
+                    title = item.get("title")
+                    source_url = item.get("url")
+                    citation_count = item.get("cited_by_count")
 
                 elif all(
                     key in item
@@ -177,12 +187,13 @@ def process_claim_event(
                     Evidence(
                         verdict_id=verdict_id,
                         source_type=source_type,
-                        content_type=ContentType.full_text,
+                        content_type=content_type,
                         classification=EvidenceClassification.unclassified,
                         title=title,
                         source_url=source_url,
                         source_ref=source_ref,
                         snippet=snippet,
+                        citation_count=citation_count,
                         relevance_score=score,
                     )
                 )

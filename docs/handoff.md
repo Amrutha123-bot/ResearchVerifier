@@ -259,3 +259,43 @@ Remaining:
 - Rerun the full test suite after the final evaluator change.
 - Commit the Day 11 implementation and documentation.
 - Continue with Day 12 MCP implementation.
+
+## Current handoff override — 2026-12-31 (02:00 IST)
+
+This section supersedes the older Day 11 next-action notes above.
+
+### Current project state
+- Day 11 RAGAS implementation and Day 12 MCP implementation are present.
+- Latest full regression: 434 passed, 0 failed (82.61 seconds).
+- Locust smoke: 146 requests, 0 failures; aggregate p95 19 ms.
+- Live claim-to-verdict-to-RAGAS persistence has been demonstrated.
+- Latest recorded live sample: verdict `884d0bd9-f322-47fb-9088-a37e1d8d2dbf`; EvalScore `905bba9b-6ad1-48dc-a542-ad2258bf8d07`; faithfulness 0.3333; context precision 0.7679.
+- Detailed evidence is in Section 12 of `docs/results.md`.
+
+### Immediate next action
+Perform one fresh live E2E run:
+1. Create a submission.
+2. Add a claim using `POST /submissions/{submission_id}/claims` with `{"texts":["..."]}`.
+3. Verify it using `POST /submissions/{submission_id}/verify` with `{"claim_ids":["..."]}`.
+4. Retrieve the completed result using `GET /claims/{claim_id}`.
+5. Confirm the matching `eval_scores` row in PostgreSQL.
+
+Record actual IDs, scores and any failures in `docs/results.md`. Do not claim completion until the new run is confirmed.
+
+### Remaining project work
+- Investigate retrieval relevance and faithfulness.
+- Complete outstanding original handoff evidence: 40 hand-verified claims, retrieval ablation, cache comparison, broader Locust load, chaos write-up, feedback from about 10 users, live demo, GitHub and one-page engineering write-up.
+- Review current Git changes before staging or committing.
+- Deployment and production readiness remain pending.
+
+Learning tasks remain paused unless explicitly requested. Continue one command at a time and avoid repeating successful tests without a reason.
+
+
+## 2026-12-31 — Consolidated validation report
+- Created and verified: docs/validation_report.md (12 sections).
+- Documents golden-set, regression, Redis, RabbitMQ, Kafka, RAGAS, MCP and Locust measurements, evidence paths, limitations and remaining work.
+- Latest recorded full regression: 434 passed, 0 failed (82.61s).
+- Latest Locust smoke: 146 requests, 0 failures; five users for 30 seconds.
+- Golden set: 40/40 correct; expected-page retrieval 39/40. G031 was correctly classified despite missing its expected page.
+- Next: review the report and synchronize remaining delivery tasks; do not repeat successful tests without a code change or evidence gap.
+

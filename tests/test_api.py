@@ -1003,3 +1003,36 @@ def test_feedback_invalid_rating_returns_422(client, db_session):
     )
 
     assert response.status_code == 422
+def test_outbox_dispatcher_lifecycle(monkeypatch):
+    import asyncio
+    import threading
+
+    from fastapi.testclient import TestClient
+    import services.gateway.main as gateway_main
+
+    started = threading.Event()
+    stopped = threading.Event()
+
+    async def fake_outbox_loop():
+        started.set()
+        try:
+            await asyncio.sleep(3600)
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(
+        gateway_main,
+        "outbox_dispatch_loop",
+        fake_outbox_loop,
+    )
+
+    app = gateway_main.create_app(
+        db_initializer=lambda: None,
+        enable_outbox_dispatcher=True,
+        enable_kafka_dispatcher=False,
+    )
+
+    with TestClient(app):
+        assert started.wait(timeout=3)
+
+    assert stopped.wait(timeout=3)

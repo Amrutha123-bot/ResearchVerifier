@@ -2908,3 +2908,60 @@ The objective is to let users submit screenshots as evidence or claim input and 
 The implementation must reuse the existing architecture and preserve the original MVP scope.
 
 Do not repeat completed MCP work or introduce unapproved scope changes.
+## Project Completion Levels — 2026-12-31
+
+### Level 1 — Implementation: COMPLETE
+- Evidence preparation integrated into the verification flow.
+- Kafka transactional outbox and worker processing integrated.
+- Frontend API client and backend endpoint definitions reviewed.
+- Frontend TypeScript typecheck passed.
+- Frontend production build passed.
+- Vision/screenshot input remains deliberately deferred.
+
+### Level 2 — Technical Validation: PENDING
+- End-to-end workflow and runtime integration.
+- Evidence correctness, persistence, and evaluation.
+- Distributed failure recovery and Kafka/outbox validation.
+- RAGAS, retrieval, latency, load, MCP, security, and monitoring checks.
+
+### Level 3 — Final Delivery: PENDING
+- Git review, CI, fresh deployment, public demo, documentation, and delivery materials.
+
+## Session update — 2026-12-31 (02:00 IST)
+
+### Current verified position
+- Full regression: 434 passed, 0 failed (82.61 seconds).
+- Locust smoke: 146 requests, 0 failures; aggregate p95 19 ms.
+- Live claim-verification-to-RAGAS persistence: demonstrated.
+- Latest documented live sample: faithfulness 0.3333, context precision 0.7679.
+- E2E evidence recorded in `docs/results.md` Section 12.
+- Fresh E2E confirmation is the immediate validation task.
+
+### Remaining validation and delivery
+- Fresh live E2E run and persisted EvalScore confirmation.
+- Investigate retrieval relevance and low faithfulness.
+- Complete remaining original handoff evidence: 40-claim golden set, retrieval ablation, cache comparison, broader Locust load, chaos write-up, user feedback, public demo, GitHub and engineering write-up.
+- Review uncommitted changes before staging or committing.
+- Production deployment and operational readiness remain unproven.
+
+### Next exact action
+Run a fresh API workflow: create submission, add claim, verify it, retrieve the completed verdict, then confirm its EvalScore row in PostgreSQL. Record actual IDs and measurements only.
+
+
+## 2026-12-31 â€” Consolidated validation report
+- Created and verified: docs/validation_report.md (12 sections).
+- Documents golden-set, regression, Redis, RabbitMQ, Kafka, RAGAS, MCP and Locust measurements, evidence paths, limitations and remaining work.
+- Latest recorded full regression: 434 passed, 0 failed (82.61s).
+- Latest Locust smoke: 146 requests, 0 failures; five users for 30 seconds.
+- Golden set: 40/40 correct; expected-page retrieval 39/40. G031 was correctly classified despite missing its expected page.
+- Next: review the report and synchronize remaining delivery tasks; do not repeat successful tests without a code change or evidence gap.
+
+
+## 2026-12-31 — Current progress
+
+- [x] Implement document evidence relevance filtering.
+- [x] Add retrieval-node regression test.
+- [x] Confirm irrelevant chunks are excluded in the actual corpus check.
+- [x] Reuse existing graph fallback tests.
+- [x] Focused retrieval and graph tests: 10/10 passed.
+- [ ] Calibrate the reranker relevance threshold against a representative evaluation set.

@@ -1,0 +1,32 @@
+40-CLAIM GOLDEN SET EVALUATION
+==================================
+Dataset: data\golden_set.csv
+Source documents: ['demo1.pdf', 'demo2.pdf']
+Total claims: 40
+Correct predictions: 40
+Failed predictions: 0
+Accuracy: 1.0000 (100.00%)
+Macro-F1: 1.0000
+Mean latency: 13666.08 ms
+Expected-page retrieval hits: 39/40
+
+PER-CLASS METRICS
+-----------------
+supported: precision=1.0000, recall=1.0000, f1=1.0000, support=33
+refuted: precision=1.0000, recall=1.0000, f1=1.0000, support=6
+not_enough_info: precision=1.0000, recall=1.0000, f1=1.0000, support=1
+
+CONFUSION MATRIX
+----------------
+Label order: ['supported', 'refuted', 'not_enough_info', 'ERROR']
+[[33  0  0  0]
+ [ 0  6  0  0]
+ [ 0  0  1  0]
+ [ 0  0  0  0]]
+
+Prediction counts:
+{'supported': 33, 'refuted': 6, 'not_enough_info': 1}
+
+Latency values are end-to-end per-claim measurements.
+ERROR predictions count as incorrect for accuracy.
+Expected-page hits measure retrieval presence, not answer correctness.
