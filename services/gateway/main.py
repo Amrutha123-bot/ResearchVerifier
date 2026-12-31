@@ -1,4 +1,4 @@
-
+﻿
 import asyncio
 import logging
 import time
@@ -144,6 +144,7 @@ def create_app(
         allow_origins=[
             "http://localhost:5173",
             "http://127.0.0.1:5173",
+            "https://researchverifier.researchverifier.workers.dev",
         ],
         allow_credentials=True,
         allow_methods=["*"],
@@ -264,3 +265,5 @@ def check_service(check_function):
 
 
 app = create_app()
+
+
