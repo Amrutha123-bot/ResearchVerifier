@@ -9,7 +9,7 @@ Core implementation and focused validation are complete. The platform supports a
 ## 🔗 Live Demo
 
 - **Application:** https://researchverifier.researchverifier.workers.dev/
-- **Backend API Documentation:** https://researchverifier.onrender.com/
+- **Backend API Documentation:** https://researchverifier.onrender.com/docs
 
 ## Implemented Features
 
