@@ -1,6 +1,7 @@
-﻿import sys
+
 import asyncio
 import logging
+import threading
 import time
 from contextlib import asynccontextmanager, suppress
 
@@ -106,20 +107,10 @@ def create_app(
 
         dispatcher_task = None
         kafka_dispatcher_task = None
-        kafka_worker_process = None
+        kafka_worker_stop_event = None
+        kafka_worker_thread = None
         try:
-            if enable_kafka_dispatcher:
-                kafka_worker_process = await asyncio.create_subprocess_exec(
-                    sys.executable,
-                    "-m",
-                    "services.kafka_worker.worker",
-                )
-                await asyncio.sleep(3)
 
-                if kafka_worker_process.returncode is not None:
-                    raise RuntimeError(
-                        "Kafka worker exited during startup."
-                    )
 
             if enable_outbox_dispatcher:
                 dispatcher_task = asyncio.create_task(
@@ -128,12 +119,30 @@ def create_app(
                 )
 
             if enable_kafka_dispatcher:
+                from services.kafka_worker.worker import run_worker
+
+                kafka_worker_stop_event = threading.Event()
+                kafka_worker_thread = threading.Thread(
+                    target=run_worker,
+                    args=(kafka_worker_stop_event,),
+                    name="kafka-claim-worker",
+                    daemon=True,
+                )
+                kafka_worker_thread.start()
+
                 kafka_dispatcher_task = asyncio.create_task(
                     kafka_outbox_dispatch_loop(),
                     name="kafka-outbox-dispatcher",
                 )
             yield
         finally:
+            if kafka_worker_stop_event is not None:
+                kafka_worker_stop_event.set()
+            if kafka_worker_thread is not None:
+                await run_in_threadpool(kafka_worker_thread.join, 15)
+                if kafka_worker_thread.is_alive():
+                    logger.error("Kafka worker did not stop within 15 seconds.")
+
             if dispatcher_task is not None:
                 dispatcher_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -144,20 +153,6 @@ def create_app(
                 with suppress(asyncio.CancelledError):
                     await kafka_dispatcher_task
                 await run_in_threadpool(close_kafka_producer)
-
-            if (
-                kafka_worker_process is not None
-                and kafka_worker_process.returncode is None
-            ):
-                kafka_worker_process.terminate()
-                try:
-                    await asyncio.wait_for(
-                        kafka_worker_process.wait(),
-                        timeout=10,
-                    )
-                except asyncio.TimeoutError:
-                    kafka_worker_process.kill()
-                    await kafka_worker_process.wait()
 
     app = FastAPI(
         title="Research Verifier API",

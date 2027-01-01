@@ -892,6 +892,54 @@ def test_kafka_dispatcher_lifecycle(monkeypatch):
     assert stopped.wait(timeout=3)
     assert producer_closed == [True]
 
+def test_kafka_worker_thread_lifecycle(monkeypatch):
+    import threading
+
+    from fastapi.testclient import TestClient
+    import services.gateway.main as gateway_main
+    import services.kafka_worker.worker as kafka_worker
+
+    started = threading.Event()
+    stop_received = threading.Event()
+
+    def fake_run_worker(stop_event):
+        started.set()
+        stop_event.wait(timeout=5)
+        if stop_event.is_set():
+            stop_received.set()
+
+    monkeypatch.setattr(
+        kafka_worker,
+        "run_worker",
+        fake_run_worker,
+    )
+
+    async def fake_kafka_loop():
+        import asyncio
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(
+        gateway_main,
+        "kafka_outbox_dispatch_loop",
+        fake_kafka_loop,
+    )
+    monkeypatch.setattr(
+        gateway_main,
+        "close_kafka_producer",
+        lambda: None,
+    )
+
+    app = gateway_main.create_app(
+        db_initializer=lambda: None,
+        enable_outbox_dispatcher=False,
+        enable_kafka_dispatcher=True,
+    )
+
+    with TestClient(app):
+        assert started.wait(timeout=3)
+
+    assert stop_received.wait(timeout=3)
+
 def test_kafka_dispatcher_waits_for_inflight_dispatch_on_cancel(monkeypatch):
     import asyncio
     import pytest
