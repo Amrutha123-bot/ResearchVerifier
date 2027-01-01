@@ -6,10 +6,10 @@ An AI-powered multi-source claim verification platform for students, researchers
 
 Core implementation and focused validation are complete. The platform supports asynchronous claim verification, evidence-backed verdicts and automated quality evaluation.
 
-## Live Demo
+## 🔗 Live Demo
 
-- [Research Verifier](https://researchverifier.researchverifier.workers.dev/)
-- [API Documentation](https://researchverifier.onrender.com/docs)
+- **Application:** https://researchverifier.researchverifier.workers.dev/
+- **Backend API Documentation:** https://researchverifier.onrender.com/
 
 ## Implemented Features
 
