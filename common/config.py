@@ -44,6 +44,22 @@ KAFKA_BOOTSTRAP_SERVERS = os.environ.get(
 )
 ENABLE_KAFKA = os.environ.get("ENABLE_KAFKA", "false").lower() == "true"
 
+KAFKA_SECURITY_PROTOCOL = os.getenv(
+    "KAFKA_SECURITY_PROTOCOL", "PLAINTEXT"
+)
+if KAFKA_SECURITY_PROTOCOL not in {"PLAINTEXT", "SASL_SSL"}:
+    raise ValueError("Unsupported Kafka security protocol")
+KAFKA_CLIENT_CONFIG = {
+    "security_protocol": KAFKA_SECURITY_PROTOCOL,
+}
+
+if KAFKA_SECURITY_PROTOCOL == "SASL_SSL":
+    KAFKA_CLIENT_CONFIG.update({
+        "sasl_mechanism": "PLAIN",
+        "sasl_plain_username": os.environ["KAFKA_SASL_USERNAME"],
+        "sasl_plain_password": os.environ["KAFKA_SASL_PASSWORD"],
+    })
+
 
 def positive_int_setting(name, default):
     raw_value = os.environ.get(name, str(default))

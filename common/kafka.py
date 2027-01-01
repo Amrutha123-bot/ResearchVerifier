@@ -5,7 +5,11 @@ from threading import Lock
 
 from kafka import KafkaProducer
 
-from common.config import KAFKA_BOOTSTRAP_SERVERS, ENABLE_KAFKA
+from common.config import (
+    KAFKA_BOOTSTRAP_SERVERS,
+    ENABLE_KAFKA,
+    KAFKA_CLIENT_CONFIG,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +27,7 @@ def get_kafka_producer():
         with _producer_lock:
             if _producer is None:
                 _producer = KafkaProducer(
+                    **KAFKA_CLIENT_CONFIG,
                     bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS.split(","),
                     acks="all",
                     retries=5,

@@ -5,7 +5,11 @@ import time
 
 from kafka import KafkaConsumer, KafkaProducer
 
-from common.config import ENABLE_KAFKA, KAFKA_BOOTSTRAP_SERVERS
+from common.config import (
+    ENABLE_KAFKA,
+    KAFKA_BOOTSTRAP_SERVERS,
+    KAFKA_CLIENT_CONFIG,
+)
 from services.kafka_worker.processor import mark_claim_failed, process_claim_event
 
 logger = logging.getLogger(__name__)
@@ -20,6 +24,7 @@ def build_consumer() -> KafkaConsumer:
     return KafkaConsumer(
         TOPIC,
         bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS.split(","),
+        **KAFKA_CLIENT_CONFIG,
         group_id=GROUP_ID,
         enable_auto_commit=False,
         auto_offset_reset="earliest",
@@ -35,6 +40,7 @@ def build_dlq_producer() -> KafkaProducer:
         bootstrap_servers=KAFKA_BOOTSTRAP_SERVERS.split(","),
         acks="all",
         retries=5,
+        **KAFKA_CLIENT_CONFIG,
         max_in_flight_requests_per_connection=1,
         value_serializer=lambda value: json.dumps(
             value, separators=(",", ":")

@@ -1,4 +1,4 @@
-﻿
+﻿import sys
 import asyncio
 import logging
 import time
@@ -106,20 +106,32 @@ def create_app(
 
         dispatcher_task = None
         kafka_dispatcher_task = None
-
-        if enable_outbox_dispatcher:
-            dispatcher_task = asyncio.create_task(
-                outbox_dispatch_loop(),
-                name="outbox-dispatcher",
-            )
-
-        if enable_kafka_dispatcher:
-            kafka_dispatcher_task = asyncio.create_task(
-                kafka_outbox_dispatch_loop(),
-                name="kafka-outbox-dispatcher",
-            )
-
+        kafka_worker_process = None
         try:
+            if enable_kafka_dispatcher:
+                kafka_worker_process = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-m",
+                    "services.kafka_worker.worker",
+                )
+                await asyncio.sleep(3)
+
+                if kafka_worker_process.returncode is not None:
+                    raise RuntimeError(
+                        "Kafka worker exited during startup."
+                    )
+
+            if enable_outbox_dispatcher:
+                dispatcher_task = asyncio.create_task(
+                    outbox_dispatch_loop(),
+                    name="outbox-dispatcher",
+                )
+
+            if enable_kafka_dispatcher:
+                kafka_dispatcher_task = asyncio.create_task(
+                    kafka_outbox_dispatch_loop(),
+                    name="kafka-outbox-dispatcher",
+                )
             yield
         finally:
             if dispatcher_task is not None:
@@ -132,6 +144,20 @@ def create_app(
                 with suppress(asyncio.CancelledError):
                     await kafka_dispatcher_task
                 await run_in_threadpool(close_kafka_producer)
+
+            if (
+                kafka_worker_process is not None
+                and kafka_worker_process.returncode is None
+            ):
+                kafka_worker_process.terminate()
+                try:
+                    await asyncio.wait_for(
+                        kafka_worker_process.wait(),
+                        timeout=10,
+                    )
+                except asyncio.TimeoutError:
+                    kafka_worker_process.kill()
+                    await kafka_worker_process.wait()
 
     app = FastAPI(
         title="Research Verifier API",
