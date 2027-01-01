@@ -1,38 +1,28 @@
 ﻿# Research Verifier
 
-An AI-powered multi-source claim verification platform
-for students, researchers and fact-checkers.
+An AI-powered multi-source claim verification platform for students, researchers and fact-checkers.
 
 ## Project Status
 
-Under development as a 15-day engineering sprint.
-The architecture is designed, but the application
-is not yet implemented.
+Core implementation and focused validation are complete. The platform supports asynchronous claim verification, evidence-backed verdicts and automated quality evaluation.
 
-## Planned Features
+## Live Demo
 
-- Automatic factual claim extraction from text and PDFs.
-- User review and editing of extracted claims.
-- Verification using documents, web and academic sources.
+- [Research Verifier](https://researchverifier.researchverifier.workers.dev/)
+- [API Documentation](https://researchverifier.onrender.com/docs)
+
+## Implemented Features
+
+- Document ingestion and semantic retrieval.
+- Multi-source verification using documents, web and academic sources.
 - Evidence-backed verdicts with traceable citations.
-- Supporting, refuting and neutral evidence classification.
-- Contradiction detection.
-- Reference document management.
-- Exportable verification reports.
+- LangGraph-based verification workflows.
+- Redis caching and rate limiting.
+- RabbitMQ background jobs, retries and dead-letter queues.
+- Kafka event processing with transactional outbox and idempotency.
 - Background RAGAS quality evaluation.
-- Measured accuracy, latency and reliability.
 - MCP tools with human-approved write operations.
-
-## Workflow
-
-1. Submit text or PDF.
-2. Extract factual claims.
-3. Review and approve claims.
-4. Select evidence sources.
-5. Retrieve and classify evidence.
-6. Generate cited verdicts.
-7. Identify contradictions.
-8. Export reports and inspect quality metrics.
+- Automated testing and load testing.
 
 ## Architecture
 
@@ -40,30 +30,21 @@ is not yet implemented.
 flowchart LR
     UI[Web UI] --> GW[FastAPI Gateway]
     MCP[MCP Server] --> GW
-    N8N[Optional n8n] --> GW
-
-    GW --> RMQ[RabbitMQ]
     GW --> PG[(PostgreSQL)]
     GW --> RD[(Redis)]
-    GW -.-> KF[Kafka]
-
+    GW --> RMQ[RabbitMQ]
+    GW --> OB[Transactional Outbox]
+    OB --> KF[Kafka]
+    KF --> KW[Kafka Worker]
+    KW --> AS[Agent Service]
     RMQ --> IW[Ingest Worker]
-    RMQ --> AS[Agent Service]
-    RMQ --> EW[Eval Worker]
-
+    RMQ --> EW[Evaluation Worker]
     IW --> QD[(Qdrant)]
-    IW --> PG
-    IW --> HF[Hugging Face]
-
     AS --> QD
-    AS --> RD
     AS --> PG
-    AS --> GQ[Groq API]
-    AS --> TV[Tavily API]
-    AS --> OA[OpenAlex API]
-    AS --> RMQ
-    AS -.-> KF
-
+    AS --> GQ[Groq]
+    AS --> TV[Tavily]
+    AS --> OA[OpenAlex]
     EW --> PG
     EW --> GQ
 ```
@@ -74,88 +55,75 @@ flowchart LR
 |---|---|
 | Backend | Python 3.11, FastAPI |
 | Agent orchestration | LangGraph |
-| LLM | Groq, configurable provider |
-| Document search | Qdrant |
-| Embeddings | Hugging Face |
+| LLM | Groq |
+| Vector database | Qdrant |
+| Embeddings | Hugging Face BGE-small |
 | Web search | Tavily |
 | Academic search | OpenAlex |
 | Database | PostgreSQL |
-| Cache | Redis |
+| Caching | Redis |
 | Background jobs | RabbitMQ |
 | Event streaming | Kafka |
 | Evaluation | RAGAS |
-| Tool integration | MCP Python SDK |
+| Tool integration | MCP |
 | Infrastructure | Docker Compose |
-| CI | GitHub Actions |
 | Load testing | Locust |
-| Optional automation | n8n |
+| Automation | n8n |
+
+## Verified Results
+
+| Metric | Result |
+|---|---:|
+| Golden-set accuracy | 40/40 |
+| Expected-page retrieval | 39/40 |
+| Regression tests | 434 passed |
+| MCP protocol checks | 24/24 passed |
+| Locust smoke test | 146 requests, 0 failures |
+| Locust aggregate p95 | 19 ms |
+| Redis cache median latency reduction | 68.78% |
+| Worker crash recovery | Passed |
+
+Results are workload-specific. The Redis benchmark used a mocked LLM, the Locust smoke test used five users, and crash recovery used stubbed indexing. The regression result predates the latest retrieval-filter change.
+
+See [Validation Report](docs/validation_report.md) and [Detailed Results](docs/results.md) for methodology and limitations.
 
 ## Engineering Decisions
 
-RabbitMQ handles asynchronous commands and retries.
+- RabbitMQ handles asynchronous jobs and retries.
+- Kafka provides replayable domain events.
+- The transactional outbox reduces lost-event risk.
+- Idempotency protects persisted results against duplicate delivery.
+- Redis supports caching and request rate limiting.
+- RAGAS evaluates answer grounding and retrieval quality.
 
-Kafka provides an optional replayable event log.
+## Quickstart
 
-Core verification and evaluation work independently
-of Kafka.
+Requirements: Docker Desktop, Docker Compose, API credentials and local embedding and reranker models.
 
-Hosted LLMs and CPU-based embeddings reduce local
-hardware requirements.
-
-## Quickstart (Planned)
-
-These commands will become available after the
-corresponding services are implemented.
+Configure the required API keys and local model directories before starting.
 
 ```bash
-docker compose --profile core up -d --build
+docker compose up -d --build
 ```
 
-Optional evaluation:
-
-```bash
-docker compose --profile core --profile evaluation up -d
-```
-
-Optional events:
-
-```bash
-docker compose --profile core --profile events up -d
-```
-
-## Evaluation
-
-Planned measurements:
-
-- Verdict accuracy against manually verified claims.
-- Claim extraction quality.
-- RAGAS faithfulness and context precision.
-- Retrieval ablation experiments.
-- Cached and uncached latency.
-- Concurrent request performance.
-- Worker crash recovery.
-- MCP tool test pass rate.
-
-No benchmark results are claimed yet.
+API documentation: http://localhost:8000/docs
 
 ## Known Limitations
 
 - LLM-generated verdicts can be incorrect.
-- Academic abstracts may omit important context.
-- Metadata and citation counts do not establish truth.
-- External API quotas require verification.
-- The full stack may exceed available 8 GB RAM.
-- Authentication and multi-user isolation are out of scope.
-- The unauthenticated MVP is intended for controlled demos.
+- Retrieval quality requires further calibration.
+- RAGAS scores vary across individual evaluations.
+- Kafka delivery is at-least-once, not exactly-once.
+- Production-scale load and operational reliability remain unverified.
+- Authentication and multi-user isolation are outside the current MVP scope.
+- The unauthenticated MVP is intended for controlled demonstrations.
 
 ## Documentation
 
 - [Technical Design](docs/design.md)
 - [Architecture Decisions](docs/decisions.md)
-- [Original Playbook](docs/playbook.md)
-- [Original Handoff](docs/handoff.md)
+- [Validation Report](docs/validation_report.md)
 - [Evaluation Results](docs/results.md)
 - [Learning Notes](LEARNINGS.md)
-
-The current technical design supersedes conflicting
-requirements in the original playbook and handoff.
+- [Original Playbook](docs/playbook.md)
+- [Original Handoff](docs/handoff.md)
