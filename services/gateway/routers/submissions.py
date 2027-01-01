@@ -14,7 +14,7 @@ from common.schemas import (
     SubmissionRead,
     SubmissionDetailRead,
 )
-from common.config import MAX_CLAIMS_PER_SUBMISSION
+from common.config import MAX_CLAIMS_PER_SUBMISSION, ENABLE_KAFKA
 from uuid import UUID, uuid4
 
 
@@ -284,6 +284,12 @@ def verify_claims(
     db: Session = Depends(get_db),
 ):
     """Atomically approve claims without duplicate mutations."""
+
+    if not ENABLE_KAFKA:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Claim verification is temporarily unavailable because Kafka processing is disabled.",
+        )
 
     try:
         submission = db.query(Submission).filter(

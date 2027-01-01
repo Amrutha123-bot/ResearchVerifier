@@ -1036,3 +1036,35 @@ def test_outbox_dispatcher_lifecycle(monkeypatch):
         assert started.wait(timeout=3)
 
     assert stopped.wait(timeout=3)
+
+def test_approval_rejected_when_kafka_disabled(
+    client, db_session, monkeypatch
+):
+    monkeypatch.setattr(
+        "services.gateway.routers.submissions.ENABLE_KAFKA",
+        False,
+    )
+
+    sid = create_submission(client)["id"]
+    cid = create_claims(
+        client, sid, ["Test claim"]
+    )["claims"][0]["id"]
+
+    response = client.post(
+        f"/submissions/{sid}/verify",
+        json={"claim_ids": [cid]},
+    )
+
+    assert response.status_code == 503
+    assert get_claim_from_db(
+        db_session, cid
+    ).status == ClaimStatus.draft
+
+    event_count = db_session.query(
+        func.count(KafkaOutboxEvent.id)
+    ).filter(
+        KafkaOutboxEvent.aggregate_id == UUID(cid)
+    ).scalar()
+
+    assert event_count == 0
+
